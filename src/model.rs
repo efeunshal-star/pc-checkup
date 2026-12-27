@@ -263,6 +263,8 @@ pub struct Sample {
     /// Modeme ping. Some(None) = cevap gelmedi
     pub ping_ms: Option<Option<f64>>,
     pub top_cpu: Option<(String, f64)>,
+    /// İşlemciyi en çok kullanan 5 program (toplam işlemcinin yüzdesi)
+    pub cpu_by: Vec<(String, f64)>,
     pub top_ram: Option<(String, f64)>,
     pub top_disk: Option<(String, f64)>,
     pub foreground: Option<String>,

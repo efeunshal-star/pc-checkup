@@ -89,6 +89,7 @@ mod tests {
             phase: if i > 90 { Phase::CpuTest } else { Phase::Watch },
             cpu: Some(if i % 2 == 0 { 99.0 } else { 40.0 }),
             cpu_max_core: Some(100.0),
+            cpu_by: vec![("a.exe".into(), 20.0)],
             cpu_speed_pct: Some(50.0),
             dpc: Some(20.0),
             ram_used_pct: Some(97.0),

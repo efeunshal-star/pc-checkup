@@ -3,6 +3,7 @@ use crate::model::{Display, Gpu, GpuSample, Pcie};
 use crate::parse::is_integrated;
 use nvml_wrapper::{Nvml, bitmasks::device::ThrottleReasons, enum_wrappers::device::TemperatureSensor};
 use windows::Wdk::Graphics::Direct3D::*;
+use windows::Win32::Devices::Display::*;
 use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -43,8 +44,43 @@ fn same(a: &str, b: &str) -> bool {
     n(a) == n(b)
 }
 
+/// Ekranların gerçek adları: ("\\\\.\\DISPLAY1", "PHL 243V5"). EnumDisplayDevices çoğu zaman yalnızca "Generic PnP Monitor" der.
+fn monitor_names() -> Vec<(String, String)> {
+    let mut out = vec![];
+    unsafe {
+        let (mut np, mut nm) = (0u32, 0u32);
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut np, &mut nm).0 != 0 {
+            return out;
+        }
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); np as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); nm as usize];
+        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut np, paths.as_mut_ptr(), &mut nm, modes.as_mut_ptr(), None).0 != 0 {
+            return out;
+        }
+        for p in paths.iter().take(np as usize) {
+            let mut src = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+            src.header = DISPLAYCONFIG_DEVICE_INFO_HEADER { r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, size: size_of_val(&src) as u32, adapterId: p.sourceInfo.adapterId, id: p.sourceInfo.id };
+            let mut dst = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
+            dst.header = DISPLAYCONFIG_DEVICE_INFO_HEADER { r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, size: size_of_val(&dst) as u32, adapterId: p.targetInfo.adapterId, id: p.targetInfo.id };
+            if DisplayConfigGetDeviceInfo(&mut src.header) != 0 || DisplayConfigGetDeviceInfo(&mut dst.header) != 0 {
+                continue;
+            }
+            let mut name = from_wide(&dst.monitorFriendlyDeviceName);
+            // 0x80000000: dahili, 11: gömülü DisplayPort, 6: LVDS
+            if name.is_empty() && matches!(dst.outputTechnology.0 as u32, 0x8000_0000 | 11 | 6) {
+                name = crate::s!("Laptopun kendi ekranı", "Built-in laptop screen").into();
+            }
+            if !name.is_empty() {
+                out.push((from_wide(&src.viewGdiDeviceName), name));
+            }
+        }
+    }
+    out
+}
+
 pub fn displays() -> Vec<Display> {
     let mut out = vec![];
+    let names = monitor_names();
     unsafe {
         for i in 0..32 {
             let mut d = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
@@ -66,7 +102,10 @@ pub fn displays() -> Vec<Display> {
             }
             let best = (0..).map_while(mode).filter(|m| m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight).map(|m| m.dmDisplayFrequency).max();
             let mut m = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
-            let name = if EnumDisplayDevicesW(PCWSTR(d.DeviceName.as_ptr()), 0, &mut m, 0).as_bool() { from_wide(&m.DeviceString) } else { String::new() };
+            let device = from_wide(&d.DeviceName);
+            let name = if let Some((_, n)) = names.iter().find(|n| n.0 == device) {
+                n.clone()
+            } else if EnumDisplayDevicesW(PCWSTR(d.DeviceName.as_ptr()), 0, &mut m, 0).as_bool() { from_wide(&m.DeviceString) } else { String::new() };
             out.push(Display { name, gpu, width: cur.dmPelsWidth, height: cur.dmPelsHeight, hz: cur.dmDisplayFrequency, max_hz: best.unwrap_or(0).max(cur.dmDisplayFrequency) });
         }
     }

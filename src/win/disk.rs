@@ -210,13 +210,17 @@ pub fn read_test(index: u32) -> Option<DiskTest> {
     // CRC, sektör bulunamadı, G/Ç hatası: disk yüzeyi okunamıyor. Diğerleri (ör. disk çıkarıldı) testi bitirir.
     let surface = |e: u32| matches!(e, 23 | 27 | 1117);
 
-    let (mut bytes, mut secs) = (0usize, 0.0);
+    // Bölgelerin en hızlısı alınır: diskin uyanması ya da araya giren bir program sonucu düşürmesin
     let start = Instant::now();
     'seq: for region in 0..4u64 {
         let base = size / 4 * region;
+        let (mut bytes, mut secs) = (0usize, 0.0);
         for i in 0..96u64 {
-            if stopped() || start.elapsed() > Duration::from_secs(5) {
+            if stopped() {
                 break 'seq;
+            }
+            if start.elapsed() > Duration::from_secs(5) {
+                break;
             }
             match read(base + i * MB as u64, MB) {
                 Ok(s) => {
@@ -227,9 +231,9 @@ pub fn read_test(index: u32) -> Option<DiskTest> {
                 Err(_) => break 'seq,
             }
         }
-    }
-    if secs > 0.0 {
-        t.seq_mbps = bytes as f64 / 1e6 / secs;
+        if secs > 0.0 {
+            t.seq_mbps = t.seq_mbps.max(bytes as f64 / 1e6 / secs);
+        }
     }
 
     let points = 400u64;

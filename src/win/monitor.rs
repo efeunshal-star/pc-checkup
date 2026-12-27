@@ -207,6 +207,10 @@ fn run(gpus: Vec<Gpu>, ram_mb: u64, out: &Mutex<Vec<Sample>>, phase: &AtomicU8, 
         }
         let top = |m: HashMap<String, f64>, min: f64| m.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).filter(|x| x.1 >= min);
 
+        let mut cpu_by: Vec<(String, f64)> = pc.iter().filter(|x| *x.1 >= 1.0).map(|(n, v)| (n.clone(), *v)).collect();
+        cpu_by.sort_by(|a, b| b.1.total_cmp(&a.1));
+        cpu_by.truncate(5);
+
         let free_mb = free_ram_mb();
         let sample = Sample {
             t: (now - start).as_secs_f64(),
@@ -233,6 +237,7 @@ fn run(gpus: Vec<Gpu>, ram_mb: u64, out: &Mutex<Vec<Sample>>, phase: &AtomicU8, 
                 v => Some(Some(v as f64)),
             },
             top_cpu: top(pc, 1.0),
+            cpu_by,
             top_ram: top(pm, 1.0),
             top_disk: top(pd, 0.1),
             foreground: sys.as_ref().and_then(foreground),

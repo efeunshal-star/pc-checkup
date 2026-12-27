@@ -14,7 +14,7 @@ pub fn run(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
     f.extend(hardware::cpu(s, samples));
     f.extend(hardware::ram(s));
     f.extend(hardware::gpu(s, samples));
-    f.extend(storage::check(s));
+    f.extend(storage::check(s, samples));
     f.extend(system::power(s));
     f.extend(system::check(s));
     f.extend(events::check(s));

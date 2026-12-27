@@ -1,18 +1,19 @@
 use crate::{s, t};
-use super::num;
+use super::{avg, num};
 use crate::model::*;
 
 fn backup() -> &'static str {
     s!("Önce önemli dosyalarını hemen yedekle, sonra diski değiştir.", "Back up your important files right away, then replace the disk.")
 }
 
-pub fn check(s: &Snapshot) -> Vec<Finding> {
+pub fn check(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
+    let load = avg(samples.iter().filter(|x| x.phase == Phase::DiskTest).filter_map(|x| x.cpu)).filter(|v| *v >= 40.0);
     let mut out = vec![];
     if s.disks.is_empty() {
         out.push(Finding::new(Area::Disk, Level::Unknown, s!("Diskler okunamadı", "Disks could not be read")).ev(s!("Program yönetici olarak çalışmamış olabilir.", "The program may not have run as administrator.")));
     }
     for d in &s.disks {
-        disk(d, &mut out);
+        disk(d, load, &mut out);
     }
     for v in &s.volumes {
         out.extend(volume(v));
@@ -29,7 +30,8 @@ pub fn kind_label(k: DiskKind) -> &'static str {
     }
 }
 
-fn disk(d: &Disk, out: &mut Vec<Finding>) {
+/// `load`: disk testi sırasında bilgisayar başka işle meşgulse işlemci kullanımı
+fn disk(d: &Disk, load: Option<f64>, out: &mut Vec<Finding>) {
     let name = format!("{} ({}, {} GB)", d.model, kind_label(d.kind), d.size_gb);
     let mut bad: Vec<String> = vec![];
     let mut warn: Vec<String> = vec![];
@@ -131,6 +133,20 @@ fn disk(d: &Disk, out: &mut Vec<Finding>) {
         );
     }
     if let Some(t) = &d.test
+        && t.worst_ms >= 1000.0
+    {
+        out.push(
+            Finding::new(Area::Disk, Level::Warning, t!("Disk testte {} saniye dondu: {}", "The disk froze for {} seconds in the test: {}", num(t.worst_ms / 1000.0, 1), d.model))
+                .ev(t!("Tek bir okuma {} ms sürdü; normalde birkaç ms sürer. Bu diskteki oyun ya da program o sırada donar.", "A single read took {} ms; it normally takes a few. A game or program on this disk freezes meanwhile.", num(t.worst_ms, 0)))
+                .fix(if d.usb {
+                    s!("Önemli dosyalarını yedekle. Diski başka kabloyla, hub kullanmadan başka bir USB portuna tak ve testi tekrarla. Sürerse kutu ya da disk arızalı olabilir.", "Back up your important files. Connect the disk with another cable to another USB port, without a hub, and repeat the test. If it continues, the enclosure or the disk may be faulty.")
+                } else {
+                    s!("Önemli dosyalarını yedekle ve testi tekrarla. Sürerse disk ya da kablosu arızalı olabilir.", "Back up your important files and repeat the test. If it continues, the disk or its cable may be faulty.")
+                })
+                .lag(45),
+        );
+    }
+    if let Some(t) = &d.test
         && !d.usb
         && t.points > 0
     {
@@ -141,12 +157,19 @@ fn disk(d: &Disk, out: &mut Vec<Finding>) {
             DiskKind::Unknown => (0.0, f64::MAX),
         };
         if t.seq_mbps < min_mbps || t.random_ms > max_ms {
+            let mut f = Finding::new(Area::Disk, if load.is_some() { Level::Info } else { Level::Warning }, t!("Disk beklenenden yavaş: {}", "The disk is slower than expected: {}", d.model));
+            if t.seq_mbps < min_mbps {
+                f = f.ev(t!("Sıralı okuma {} MB/s (beklenen en az {})", "Sequential read {} MB/s (expected at least {})", num(t.seq_mbps, 0), num(min_mbps, 0)));
+            }
+            if t.random_ms > max_ms {
+                f = f.ev(t!("Rastgele okuma {} ms (beklenen en çok {})", "Random read {} ms (expected at most {})", num(t.random_ms, 2), num(max_ms, 0)));
+            }
+            if let Some(l) = load {
+                f = f.ev(t!("Test sırasında işlemci %{} doluydu, sonuç bu yüzden düşük çıkmış olabilir.", "The CPU was {}% busy during the test, which may have lowered the result.", num(l, 0)));
+            }
             out.push(
-                Finding::new(Area::Disk, Level::Warning, t!("Disk beklenenden yavaş: {}", "The disk is slower than expected: {}", d.model))
-                    .ev(t!("Sıralı okuma {} MB/s (beklenen en az {})", "Sequential read {} MB/s (expected at least {})", num(t.seq_mbps, 0), num(min_mbps, 0)))
-                    .ev(t!("Rastgele okuma {} ms (beklenen en çok {})", "Random read {} ms (expected at most {})", num(t.random_ms, 2), num(max_ms, 0)))
-                    .fix(s!("Başka program diski kullanırken ölçülmüş olabilir, testi tekrarla. Sürerse kablo/yuva, doluluk ve ısınmaya bak.", "Another program may have been using the disk; repeat the test. If it stays slow, check the cable/slot, free space and temperature."))
-                    .lag(if d.system { 45 } else { 20 }),
+                f.fix(s!("Başka program diski kullanırken ölçülmüş olabilir, testi tekrarla. Sürerse kablo/yuva, doluluk ve ısınmaya bak.", "Another program may have been using the disk; repeat the test. If it stays slow, check the cable/slot, free space and temperature."))
+                    .lag(if load.is_some() { 0 } else if d.system { 45 } else { 20 }),
             );
         }
     }
@@ -208,14 +231,14 @@ mod tests {
 
     #[test]
     fn saglik_kaydi_yoksa_saglikli_denmez() {
-        let f = check(&ssd(None));
+        let f = check(&ssd(None), &[]);
         assert_eq!(f[0].level, Level::Unknown);
         assert!(f.iter().all(|x| x.level != Level::Good));
     }
 
     #[test]
     fn bekleyen_sektor_yedekle_der() {
-        let f = check(&ssd(Some(Health { pending: Some(3), ..Default::default() })));
+        let f = check(&ssd(Some(Health { pending: Some(3), ..Default::default() })), &[]);
         assert_eq!(f[0].level, Level::Problem);
         assert!(f[0].fix.as_ref().unwrap().contains("yedekle"));
     }
@@ -223,7 +246,7 @@ mod tests {
     #[test]
     fn omur_sinirlari() {
         for (l, want) in [(94, Level::Good), (25, Level::Warning), (10, Level::Problem)] {
-            assert_eq!(check(&ssd(Some(Health { life_left_pct: Some(l), ..Default::default() })))[0].level, want);
+            assert_eq!(check(&ssd(Some(Health { life_left_pct: Some(l), ..Default::default() })), &[])[0].level, want);
         }
     }
 
@@ -231,7 +254,7 @@ mod tests {
     fn hdd_yalnizca_windows_uzerindeyse_kasma_sebebi() {
         for (system, n) in [(true, 1), (false, 0)] {
             let s = Snapshot { disks: vec![Disk { kind: DiskKind::Hdd, system, ..Default::default() }], ..Default::default() };
-            assert_eq!(check(&s).iter().filter(|f| f.lag >= 80).count(), n);
+            assert_eq!(check(&s, &[]).iter().filter(|f| f.lag >= 80).count(), n);
         }
     }
 
@@ -239,5 +262,25 @@ mod tests {
     fn dolu_c_surucusu() {
         let v = |free| volume(&Volume { letter: "C:".into(), total_gb: 500.0, free_gb: free, system: true }).unwrap().level;
         assert_eq!((v(3.0), v(30.0), v(200.0)), (Level::Problem, Level::Warning, Level::Good));
+    }
+
+    #[test]
+    fn usb_disk_donmasi_soylenir() {
+        let t = DiskTest { seq_mbps: 236.0, random_ms: 26.7, worst_ms: 7922.0, points: 310, read_errors: 0 };
+        let f = check(&Snapshot { disks: vec![Disk { usb: true, kind: DiskKind::Ssd, test: Some(t), ..Default::default() }], ..Default::default() }, &[]);
+        let x = f.iter().find(|f| f.title.contains("7,9 saniye dondu")).unwrap();
+        assert!(x.level == Level::Warning && x.fix.as_ref().unwrap().contains("USB"));
+    }
+
+    #[test]
+    fn mesgul_bilgisayarda_yavas_disk_suclanmaz() {
+        let t = DiskTest { seq_mbps: 425.0, random_ms: 0.48, worst_ms: 6.0, points: 400, read_errors: 0 };
+        let s = Snapshot { disks: vec![Disk { kind: DiskKind::Nvme, system: true, test: Some(t), ..Default::default() }], ..Default::default() };
+        let slow = |cpu| {
+            let w = vec![Sample { phase: Phase::DiskTest, cpu: Some(cpu), ..Default::default() }; 5];
+            check(&s, &w).into_iter().find(|f| f.title.contains("yavaş")).unwrap()
+        };
+        assert_eq!((slow(5.0).level, slow(5.0).evidence.len()), (Level::Warning, 1));
+        assert_eq!((slow(60.0).level, slow(60.0).lag), (Level::Info, 0));
     }
 }

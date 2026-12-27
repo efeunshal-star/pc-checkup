@@ -56,7 +56,8 @@ fn evidence(c: Cause, x: &Sample, ctx: &Ctx) -> Option<String> {
                 .then(|| t!("ekran kartı belleği dolu: {} / {} MB", "graphics card memory full: {} / {} MB", num(used, 0), info.vram_mb))
         }),
         Cause::GpuHot => gpu_find(x, ctx, |g, _| {
-            if g.thermal_throttle == Some(true) {
+            // NVIDIA, laptoplarda serinken de "ısı" sebebi bildirebiliyor; sıcaklık doğrulamıyorsa sayılmaz
+            if g.thermal_throttle == Some(true) && g.temp_c.is_none_or(|t| t >= 75.0) {
                 Some(t!("ekran kartı ısındığı için yavaşladı{}", "the graphics card slowed down because of heat{}", g.temp_c.map(|t| format!(" ({}°C)", num(t, 0))).unwrap_or_default()))
             } else {
                 g.temp_c.filter(|&t| t >= 87.0).map(|t| t!("ekran kartı {}°C", "graphics card {}°C", num(t, 0)))
@@ -144,6 +145,11 @@ pub fn check(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
         out.push(f);
     }
 
+    if let Some(f) = busy(&w) {
+        blocked |= f.level != Level::Info;
+        out.push(f);
+    }
+
     let moments: Vec<(usize, &&Sample)> = w.iter().enumerate().filter(|(_, x)| trouble(x)).collect();
     if !moments.is_empty() {
         let worst = max(moments.iter().filter_map(|(_, x)| x.stall_ms)).unwrap_or(0.0);
@@ -174,6 +180,34 @@ pub fn check(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
         out.push(Finding::new(Area::Watch, Level::Unknown, s!("İşlemci kullanımı izlenemedi", "CPU usage could not be monitored")).ev(s!("Windows performans sayaçları bozuk olabilir. Onarmak için: lodctr /R", "Windows performance counters may be damaged. To repair them: lodctr /R")));
     }
     out
+}
+
+/// İşlemci sınıra dayanmasa da izleme boyunca sürekli dolu muydu, kim yüzünden?
+fn busy(w: &[&Sample]) -> Option<Finding> {
+    let mean = avg(w.iter().filter_map(|x| x.cpu)).filter(|v| *v >= 40.0)?;
+    let mut by: Vec<(&str, f64)> = vec![];
+    for (n, v) in w.iter().flat_map(|x| &x.cpu_by) {
+        match by.iter_mut().find(|b| b.0 == n) {
+            Some(b) => b.1 += v,
+            None => by.push((n, *v)),
+        }
+    }
+    by.iter_mut().for_each(|b| b.1 /= w.len() as f64);
+    by.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let known: f64 = by.iter().map(|b| b.1).sum();
+    let title = t!("İşlemci izleme boyunca doluydu: ortalama %{}", "The CPU was busy throughout monitoring: {}% on average", num(mean, 0));
+    // Yükün çoğu önde açık olan programdansa (oyun gibi) bu beklenen bir durumdur
+    let front = by.first().is_some_and(|b| b.1 >= mean / 2.0 && w.iter().filter(|x| x.foreground.as_deref() == Some(b.0)).count() * 2 > w.len());
+    let mut f = Finding::new(Area::Watch, if front { Level::Info } else { Level::Warning }, title)
+        .evs(by.iter().filter(|b| b.1 >= 1.0).take(4).map(|(n, v)| t!("{n}: ortalama %{}", "{n}: {}% on average", num(*v, 0))));
+    if known < mean / 2.0 {
+        f = f.ev(s!("Yükün çoğunun hangi programdan geldiği okunamadı.", "It could not be read which program causes most of the load."));
+    }
+    Some(if front {
+        f.ev(s!("Yükün çoğu o sırada kullandığın programdan geliyor; oyunda bu normaldir.", "Most of the load comes from the program you were using; this is normal in games."))
+    } else {
+        f.fix(s!("Bu programları bilerek çalıştırmıyorsan kapat; oyuna ve diğer programlara daha az işlemci kalıyor.", "If you are not running these programs on purpose, close them; they leave less CPU for games and other programs.")).lag(45)
+    })
 }
 
 /// i. saniye bir takılma anına denk geliyor mu?
@@ -275,6 +309,27 @@ mod tests {
         let mut w = vec![calm(); 60];
         w.extend((0..60).map(|_| Sample { phase: Phase::CpuTest, cpu: Some(100.0), stall_ms: Some(900.0), ..calm() }));
         assert_eq!(titles(&Snapshot::default(), &w)[0].0, Level::Good);
+    }
+
+    #[test]
+    fn surekli_yuk_programin_adiyla_soylenir() {
+        let x = |front: &str| Sample { cpu: Some(70.0), cpu_by: vec![("a.exe".into(), 55.0), ("b.exe".into(), 5.0)], foreground: Some(front.into()), ..calm() };
+        let f = check(&Snapshot::default(), &vec![x("Discord.exe"); 60]);
+        assert_eq!((f.len(), f[0].level), (1, Level::Warning));
+        assert!(f[0].title.contains("%70") && f[0].evidence[0] == "a.exe: ortalama %55", "{f:?}");
+        let f = check(&Snapshot::default(), &vec![x("a.exe"); 60]);
+        assert_eq!((f[0].level, f[0].lag), (Level::Info, 0));
+        let f = check(&Snapshot::default(), &vec![Sample { cpu_by: vec![], ..x("") }; 60]);
+        assert!(f[0].evidence[0].contains("okunamadı"));
+    }
+
+    #[test]
+    fn serin_kartin_isi_uyarisi_sayilmaz() {
+        let s = Snapshot { gpus: vec![Gpu { luid: 7, ..Default::default() }], ..Default::default() };
+        let w = |t| vec![Sample { gpus: vec![GpuSample { luid: 7, temp_c: t, thermal_throttle: Some(true), ..Default::default() }], ..calm() }; 60];
+        assert_eq!(titles(&s, &w(Some(55.0)))[0].0, Level::Good);
+        assert_eq!(titles(&s, &w(Some(84.0)))[0].1, "Ekran kartı çok ısındı");
+        assert_eq!(titles(&s, &w(None))[0].1, "Ekran kartı çok ısındı");
     }
 
     #[test]
