@@ -1,0 +1,14 @@
+1 24 "app.manifest"
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+{
+  BLOCK "StringFileInfo" { BLOCK "041F04B0" {
+    VALUE "FileDescription", "PC Check-up"
+    VALUE "ProductName", "PC Check-up"
+    VALUE "FileVersion", "0.1.0"
+    VALUE "ProductVersion", "0.1.0"
+    VALUE "OriginalFilename", "pc-checkup.exe"
+  } }
+  BLOCK "VarFileInfo" { VALUE "Translation", 0x041F, 0x04B0 }
+}
