@@ -5,6 +5,6 @@ fn main() {
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("{}", t!("Bu program Windows içindir.", "This program is for Windows."));
+    eprintln!("{}", pc_checkup::t!("Bu program Windows içindir.", "This program is for Windows."));
     std::process::exit(1);
 }
