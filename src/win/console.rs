@@ -59,6 +59,11 @@ pub fn enter_pressed() -> bool {
     keys().lock().unwrap().try_recv().is_ok()
 }
 
+/// Windows'un görüntü dili Türkçe mi? (0x1F: Türkçe)
+pub fn windows_is_turkish() -> bool {
+    unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3FF == 0x1F }
+}
+
 pub fn status(s: &str) {
     print!("\r\x1b[2K{s}");
     let _ = std::io::stdout().flush();

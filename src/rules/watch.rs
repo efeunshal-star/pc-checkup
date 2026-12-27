@@ -1,4 +1,5 @@
 //! İzleme ölçümlerinden "neden kasıyor" sorusunun cevabını çıkarır.
+use crate::{s, t};
 use super::{avg, max, num};
 use crate::model::*;
 
@@ -32,14 +33,14 @@ struct Ctx<'a> {
 fn evidence(c: Cause, x: &Sample, ctx: &Ctx) -> Option<String> {
     let who = |t: &Option<(String, f64)>, unit: &str| t.as_ref().map(|(n, v)| format!(" ({n} {}{unit})", num(*v, 0))).unwrap_or_default();
     match c {
-        Cause::CpuFull => x.cpu.filter(|&v| v >= 90.0).map(|v| format!("işlemci %{}{}", num(v, 0), who(&x.top_cpu, "%"))),
+        Cause::CpuFull => x.cpu.filter(|&v| v >= 90.0).map(|v| t!("işlemci %{}{}", "CPU {}%{}", num(v, 0), who(&x.top_cpu, "%"))),
         Cause::CpuSlowed => match (x.cpu, x.cpu_speed_pct) {
-            (Some(l), Some(p)) if l >= 60.0 && p < 75.0 && !ctx.s.computer.virtual_machine => Some(format!("işlemcinin hızı yük altında temel hıza göre %{}", num(p, 0))),
+            (Some(l), Some(p)) if l >= 60.0 && p < 75.0 && !ctx.s.computer.virtual_machine => Some(t!("işlemcinin hızı yük altında temel hıza göre %{}", "CPU speed under load was {}% of base speed", num(p, 0))),
             _ => None,
         },
         Cause::RamFull => match (x.ram_used_pct, x.ram_free_mb) {
             (Some(p), Some(f)) if p >= 93.0 || f < 800.0 => {
-                Some(format!("RAM %{} dolu, {} MB boş{}", num(p, 0), num(f, 0), who(&x.top_ram, " MB")))
+                Some(t!("RAM %{} dolu, {} MB boş{}", "RAM {}% full, {} MB free{}", num(p, 0), num(f, 0), who(&x.top_ram, " MB")))
             }
             _ => None,
         },
@@ -48,28 +49,28 @@ fn evidence(c: Cause, x: &Sample, ctx: &Ctx) -> Option<String> {
             .iter()
             .filter(|d| d.busy >= 90.0 && d.latency_ms >= 20.0)
             .max_by(|a, b| a.latency_ms.total_cmp(&b.latency_ms))
-            .map(|d| format!("disk {} %{} meşgul, bekleme {} ms{}", d.index, num(d.busy, 0), num(d.latency_ms, 0), who(&x.top_disk, " MB/s"))),
+            .map(|d| t!("disk {} %{} meşgul, bekleme {} ms{}", "disk {} {}% busy, wait {} ms{}", d.index, num(d.busy, 0), num(d.latency_ms, 0), who(&x.top_disk, " MB/s"))),
         Cause::VramFull => gpu_find(x, ctx, |g, info| {
             let used = g.vram_used_mb?;
             (!info.integrated && info.vram_mb > 0 && used >= info.vram_mb as f64 * 0.95)
-                .then(|| format!("ekran kartı belleği dolu: {} / {} MB", num(used, 0), info.vram_mb))
+                .then(|| t!("ekran kartı belleği dolu: {} / {} MB", "graphics card memory full: {} / {} MB", num(used, 0), info.vram_mb))
         }),
         Cause::GpuHot => gpu_find(x, ctx, |g, _| {
             if g.thermal_throttle == Some(true) {
-                Some(format!("ekran kartı ısındığı için yavaşladı{}", g.temp_c.map(|t| format!(" ({}°C)", num(t, 0))).unwrap_or_default()))
+                Some(t!("ekran kartı ısındığı için yavaşladı{}", "the graphics card slowed down because of heat{}", g.temp_c.map(|t| format!(" ({}°C)", num(t, 0))).unwrap_or_default()))
             } else {
-                g.temp_c.filter(|&t| t >= 87.0).map(|t| format!("ekran kartı {}°C", num(t, 0)))
+                g.temp_c.filter(|&t| t >= 87.0).map(|t| t!("ekran kartı {}°C", "graphics card {}°C", num(t, 0)))
             }
         }),
         Cause::GpuFull => gpu_find(x, ctx, |g, i| (g.load >= 95.0).then(|| format!("{} %{}", i.name, num(g.load, 0)))),
-        Cause::DriverLatency => x.dpc.filter(|&v| v >= 8.0).map(|v| format!("işlemci zamanının %{} kadarı driver'larda geçti", num(v, 0))),
+        Cause::DriverLatency => x.dpc.filter(|&v| v >= 8.0).map(|v| t!("işlemci zamanının %{} kadarı driver'larda geçti", "{}% of CPU time was spent in drivers", num(v, 0))),
         Cause::Network => match x.ping_ms {
-            Some(None) if ctx.gateway_ok => Some("modem cevap vermedi".into()),
-            Some(Some(p)) if p >= 80.0 => Some(format!("modeme ping {} ms", num(p, 0))),
+            Some(None) if ctx.gateway_ok => Some(s!("modem cevap vermedi", "the router did not respond").into()),
+            Some(Some(p)) if p >= 80.0 => Some(t!("modeme ping {} ms", "ping to the router {} ms", num(p, 0))),
             _ => None,
         },
         Cause::SingleCore => match (x.cpu, x.cpu_max_core) {
-            (Some(a), Some(m)) if m >= 97.0 && a < 70.0 => Some(format!("bir çekirdek %{}, toplam %{}", num(m, 0), num(a, 0))),
+            (Some(a), Some(m)) if m >= 97.0 && a < 70.0 => Some(t!("bir çekirdek %{}, toplam %{}", "one core {}%, total {}%", num(m, 0), num(a, 0))),
             _ => None,
         },
     }
@@ -81,16 +82,16 @@ fn gpu_find(x: &Sample, ctx: &Ctx, f: impl Fn(&GpuSample, &Gpu) -> Option<String
 
 fn text(c: Cause) -> (&'static str, &'static str, u8) {
     match c {
-        Cause::CpuFull => ("İşlemci sınıra dayandı", "Kanıttaki program arka plandaysa kapat. Oyunun kendisiyse işlemci bu oyun için yetersiz kalıyor demektir; fizik, görüş mesafesi ve kalabalık ayarlarını düşür.", 60),
-        Cause::CpuSlowed => ("İşlemci yük altında yavaşlatılıyor", "Isınma ya da güç sınırı. Fanı temizle, laptopu şarja tak, güç planını kontrol et.", 65),
-        Cause::RamFull => ("RAM doldu", "Kanıttaki programı ve gereksiz sekmeleri kapat. Sık oluyorsa RAM ekle.", 70),
-        Cause::DiskFull => ("Disk isteklere yetişemedi", "Kanıttaki program ne yapıyor bak (güncelleme, tarama, yedekleme). Disk HDD ise SSD'ye geç; SSD ise sağlığını kontrol et.", 75),
-        Cause::VramFull => ("Ekran kartının belleği doldu", "Oyunda doku (texture) kalitesini ve çözünürlüğü düşür.", 55),
-        Cause::GpuHot => ("Ekran kartı çok ısındı", "Kartın fanlarını temizle, kasa hava akışını düzelt.", 60),
-        Cause::DriverLatency => ("Driver'lar işlemciyi oyalıyor", "Ağ, ses ve ekran kartı driver'larını güncelle. Sorunlu olanı bulmak için LatencyMon programı kullanılabilir.", 65),
-        Cause::Network => ("Yerel ağ bağlantısı takılıyor", "Sorun internet sağlayıcında değil, modemle bilgisayar arasında. Kablo kullan, Wi-Fi ise 5 GHz'e geç ya da modeme yaklaş.", 40),
-        Cause::GpuFull => ("Ekran kartı tam kapasite çalıştı", "Oyunda bu normaldir. FPS düşükse grafik ayarlarını düşür; oyun açık değilken oluyorsa hangi programın kullandığına bak.", 25),
-        Cause::SingleCore => ("Tek çekirdek sınıra dayandı", "Program işini çekirdeklere bölemiyor. Oyunda FPS'i belirleyen bu olabilir.", 15),
+        Cause::CpuFull => (s!("İşlemci sınıra dayandı", "The CPU hit its limit"), s!("Kanıttaki program arka plandaysa kapat. Oyunun kendisiyse işlemci bu oyun için yetersiz kalıyor demektir; fizik, görüş mesafesi ve kalabalık ayarlarını düşür.", "If the program named in the evidence runs in the background, close it. If it is the game itself, the CPU is not fast enough for it; lower physics, view distance and crowd settings."), 60),
+        Cause::CpuSlowed => (s!("İşlemci yük altında yavaşlatılıyor", "The CPU is being slowed down under load"), s!("Isınma ya da güç sınırı. Fanı temizle, laptopu şarja tak, güç planını kontrol et.", "Heat or a power limit. Clean the fan, plug in the laptop, check the power plan."), 65),
+        Cause::RamFull => (s!("RAM doldu", "RAM filled up"), s!("Kanıttaki programı ve gereksiz sekmeleri kapat. Sık oluyorsa RAM ekle.", "Close the program named in the evidence and tabs you do not need. If it happens often, add RAM."), 70),
+        Cause::DiskFull => (s!("Disk isteklere yetişemedi", "The disk could not keep up"), s!("Kanıttaki program ne yapıyor bak (güncelleme, tarama, yedekleme). Disk HDD ise SSD'ye geç; SSD ise sağlığını kontrol et.", "See what the program named in the evidence is doing (updating, scanning, backing up). If the disk is an HDD, move to an SSD; if it is an SSD, check its health."), 75),
+        Cause::VramFull => (s!("Ekran kartının belleği doldu", "The graphics card ran out of memory"), s!("Oyunda doku (texture) kalitesini ve çözünürlüğü düşür.", "Lower texture quality and resolution in the game."), 55),
+        Cause::GpuHot => (s!("Ekran kartı çok ısındı", "The graphics card got too hot"), s!("Kartın fanlarını temizle, kasa hava akışını düzelt.", "Clean the card's fans and improve the case airflow."), 60),
+        Cause::DriverLatency => (s!("Driver'lar işlemciyi oyalıyor", "Drivers are holding up the CPU"), s!("Ağ, ses ve ekran kartı driver'larını güncelle. Sorunlu olanı bulmak için LatencyMon programı kullanılabilir.", "Update the network, sound and graphics drivers. The LatencyMon program can help find the culprit."), 65),
+        Cause::Network => (s!("Yerel ağ bağlantısı takılıyor", "The local network connection is stalling"), s!("Sorun internet sağlayıcında değil, modemle bilgisayar arasında. Kablo kullan, Wi-Fi ise 5 GHz'e geç ya da modeme yaklaş.", "The problem is between the router and the computer, not at your internet provider. Use a cable; on Wi-Fi, switch to 5 GHz or move closer to the router."), 40),
+        Cause::GpuFull => (s!("Ekran kartı tam kapasite çalıştı", "The graphics card ran at full capacity"), s!("Oyunda bu normaldir. FPS düşükse grafik ayarlarını düşür; oyun açık değilken oluyorsa hangi programın kullandığına bak.", "This is normal in games. If FPS is low, lower the graphics settings; if no game is open, see which program is using it."), 25),
+        Cause::SingleCore => (s!("Tek çekirdek sınıra dayandı", "A single core hit its limit"), s!("Program işini çekirdeklere bölemiyor. Oyunda FPS'i belirleyen bu olabilir.", "The program cannot spread its work across cores. In a game this may be what limits FPS."), 15),
     }
 }
 
@@ -100,7 +101,7 @@ pub fn check(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
         return vec![]; // Hızlı tarama: izleme istenmedi
     }
     if w.len() < 10 {
-        return vec![Finding::new(Area::Watch, Level::Unknown, "İzleme çok kısa sürdü").ev(format!("{} ölçüm alındı, en az 10 gerekir.", w.len()))];
+        return vec![Finding::new(Area::Watch, Level::Unknown, s!("İzleme çok kısa sürdü", "Monitoring was too short")).ev(t!("{} ölçüm alındı, en az 10 gerekir.", "{} measurements were taken, at least 10 are needed.", w.len()))];
     }
     let pings = w.iter().filter(|x| x.ping_ms.is_some()).count();
     let ctx = Ctx { s, gateway_ok: pings > 0 && w.iter().filter(|x| matches!(x.ping_ms, Some(Some(_)))).count() * 2 > pings };
@@ -131,11 +132,11 @@ pub fn check(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
         };
         blocked |= !soft;
         let mut f = Finding::new(Area::Watch, level, title)
-            .ev(format!("{} ölçümün {} tanesinde (%{})", w.len(), hits.len(), num(share * 100.0, 0)))
+            .ev(t!("{} ölçümün {} tanesinde (%{})", "Out of {} measurements, seen in {} ({}%)", w.len(), hits.len(), num(share * 100.0, 0)))
             .fix(fix)
             .lag(lag.min(100.0) as u8);
         if during > 0 {
-            f = f.ev(format!("{during} tanesi takılma anına denk geldi"));
+            f = f.ev(t!("{during} tanesi takılma anına denk geldi", "Of these, {during} coincided with a stutter"));
         }
         // Zaman içine yayılmış üç örnek
         let step = (hits.len() / 3).max(1);
@@ -148,29 +149,29 @@ pub fn check(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
         let worst = max(moments.iter().filter_map(|(_, x)| x.stall_ms)).unwrap_or(0.0);
         let marks = moments.iter().filter(|(_, x)| x.user_mark).count();
         let unexplained = moments.iter().filter(|(i, _)| why(&w, *i, &ctx).is_empty()).count();
-        let mut f = Finding::new(Area::Watch, if moments.len() >= 3 || worst >= 1000.0 { Level::Problem } else { Level::Warning }, format!("{} takılma anı yakalandı", moments.len()))
+        let mut f = Finding::new(Area::Watch, if moments.len() >= 3 || worst >= 1000.0 { Level::Problem } else { Level::Warning }, t!("{} takılma anı yakalandı", "Stutters caught: {}", moments.len()))
             .lag(if worst >= 1000.0 || moments.len() >= 3 { 55 } else { 30 });
         if marks > 0 {
-            f = f.ev(format!("{marks} tanesini sen işaretledin"));
+            f = f.ev(t!("{marks} tanesini sen işaretledin", "Marked by you: {marks}"));
         }
         if worst >= STALL_MS {
-            f = f.ev(format!("En uzunu {} ms: sistem bu süre boyunca hiçbir işe cevap vermedi", num(worst, 0)));
+            f = f.ev(t!("En uzunu {} ms: sistem bu süre boyunca hiçbir işe cevap vermedi", "The longest was {} ms: the system responded to nothing during that time", num(worst, 0)));
         }
         f = f.evs(moments.iter().take(8).map(|(i, x)| {
             let e = why(&w, *i, &ctx);
-            let e = if e.is_empty() { "ölçülen değerler normaldi".to_string() } else { e.join(", ") };
+            let e = if e.is_empty() { s!("ölçülen değerler normaldi", "measured values were normal").to_string() } else { e.join(", ") };
             format!("{}{}: {e}", x.clock, app(x))
         }));
         if unexplained * 2 > moments.len() {
-            f = f.fix("Takılmaların çoğunda donanım boştaydı. Sorun oyunun ya da programın kendisi, sunucusu ya da bir driver olabilir.");
+            f = f.fix(s!("Takılmaların çoğunda donanım boştaydı. Sorun oyunun ya da programın kendisi, sunucusu ya da bir driver olabilir.", "In most stutters the hardware was not busy. The cause may be the game or program itself, its server, or a driver."));
         }
         out.push(f);
     } else if !blocked {
-        out.push(Finding::new(Area::Watch, Level::Good, "İzleme boyunca hiçbir şey tıkanmadı").evs(averages(&w)));
+        out.push(Finding::new(Area::Watch, Level::Good, s!("İzleme boyunca hiçbir şey tıkanmadı", "Nothing hit a limit during monitoring")).evs(averages(&w)));
     }
     if w.iter().all(|x| x.cpu.is_none()) {
         out.retain(|f| f.level != Level::Good);
-        out.push(Finding::new(Area::Watch, Level::Unknown, "İşlemci kullanımı izlenemedi").ev("Windows performans sayaçları bozuk olabilir. Onarmak için: lodctr /R"));
+        out.push(Finding::new(Area::Watch, Level::Unknown, s!("İşlemci kullanımı izlenemedi", "CPU usage could not be monitored")).ev(s!("Windows performans sayaçları bozuk olabilir. Onarmak için: lodctr /R", "Windows performance counters may be damaged. To repair them: lodctr /R")));
     }
     out
 }
@@ -194,15 +195,15 @@ fn averages(w: &[&Sample]) -> Vec<String> {
     let mut v = vec![];
     let mut add = |name: &str, a: Option<f64>, m: Option<f64>| {
         if let (Some(a), Some(m)) = (a, m) {
-            v.push(format!("{name}: ortalama %{}, en yüksek %{}", num(a, 0), num(m, 0)));
+            v.push(t!("{name}: ortalama %{}, en yüksek %{}", "{name}: average {}%, highest {}%", num(a, 0), num(m, 0)));
         }
     };
     let gpu = |x: &&Sample| max(x.gpus.iter().map(|g| g.load));
     let disk = |x: &&Sample| max(x.disks.iter().map(|d| d.busy));
-    add("İşlemci", avg(w.iter().filter_map(|x| x.cpu)), max(w.iter().filter_map(|x| x.cpu)));
+    add(s!("İşlemci", "CPU"), avg(w.iter().filter_map(|x| x.cpu)), max(w.iter().filter_map(|x| x.cpu)));
     add("RAM", avg(w.iter().filter_map(|x| x.ram_used_pct)), max(w.iter().filter_map(|x| x.ram_used_pct)));
     add("Disk", avg(w.iter().filter_map(disk)), max(w.iter().filter_map(disk)));
-    add("Ekran kartı", avg(w.iter().filter_map(gpu)), max(w.iter().filter_map(gpu)));
+    add(s!("Ekran kartı", "Graphics card"), avg(w.iter().filter_map(gpu)), max(w.iter().filter_map(gpu)));
     v
 }
 

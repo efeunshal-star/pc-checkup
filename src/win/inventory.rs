@@ -1,3 +1,4 @@
+use crate::s;
 use super::wmiq::{self, Wmi};
 use super::*;
 use crate::model::*;
@@ -21,12 +22,12 @@ pub fn collect() -> Snapshot {
     let mut s = Snapshot { today: chrono::Local::now().date_naive(), ..Default::default() };
     let u = &mut s.unread;
 
-    let basics = wmiq::start("Bilgisayar bilgileri", CIM, basics);
-    let devices = wmiq::start("Aygıt listesi", CIM, devices);
-    let drivers = wmiq::start("Driver sürümleri", CIM, drivers);
-    let storage = wmiq::start("Windows'un disk değerlendirmesi", "ROOT\\Microsoft\\Windows\\Storage", super::disk::windows_view);
-    let antivirus = wmiq::start("Antivirüs listesi", "ROOT\\SecurityCenter2", antivirus);
-    let battery = wmiq::start("Pil bilgisi", "ROOT\\WMI", battery);
+    let basics = wmiq::start(s!("Bilgisayar bilgileri", "Computer information"), CIM, basics);
+    let devices = wmiq::start(s!("Aygıt listesi", "Device list"), CIM, devices);
+    let drivers = wmiq::start(s!("Driver sürümleri", "Driver versions"), CIM, drivers);
+    let storage = wmiq::start(s!("Windows'un disk değerlendirmesi", "Windows disk assessment"), "ROOT\\Microsoft\\Windows\\Storage", super::disk::windows_view);
+    let antivirus = wmiq::start(s!("Antivirüs listesi", "Antivirus list"), "ROOT\\SecurityCenter2", antivirus);
+    let battery = wmiq::start(s!("Pil bilgisi", "Battery information"), "ROOT\\WMI", battery);
     let events = std::thread::spawn(super::events::collect);
     let mut disks = super::disk::list();
     s.gpus = super::gpu::list();
@@ -41,7 +42,7 @@ pub fn collect() -> Snapshot {
         s.volumes = b.volumes;
     }
     if s.computer.name.is_empty() {
-        s.computer.name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Bilgisayar".into());
+        s.computer.name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| s!("Bilgisayar", "Computer").into());
     }
     s.computer.uptime_hours = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as f64 / 3.6e6;
     s.devices = devices.wait(u).unwrap_or_default();

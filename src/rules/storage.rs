@@ -1,12 +1,15 @@
+use crate::{s, t};
 use super::num;
 use crate::model::*;
 
-const BACKUP: &str = "Önce önemli dosyalarını hemen yedekle, sonra diski değiştir.";
+fn backup() -> &'static str {
+    s!("Önce önemli dosyalarını hemen yedekle, sonra diski değiştir.", "Back up your important files right away, then replace the disk.")
+}
 
 pub fn check(s: &Snapshot) -> Vec<Finding> {
     let mut out = vec![];
     if s.disks.is_empty() {
-        out.push(Finding::new(Area::Disk, Level::Unknown, "Diskler okunamadı").ev("Program yönetici olarak çalışmamış olabilir."));
+        out.push(Finding::new(Area::Disk, Level::Unknown, s!("Diskler okunamadı", "Disks could not be read")).ev(s!("Program yönetici olarak çalışmamış olabilir.", "The program may not have run as administrator.")));
     }
     for d in &s.disks {
         disk(d, &mut out);
@@ -33,73 +36,73 @@ fn disk(d: &Disk, out: &mut Vec<Finding>) {
 
     if let Some(h) = &d.health {
         for (bit, text) in [
-            (0, "yedek alan tükeniyor"),
-            (2, "güvenilirliği düştü"),
-            (3, "salt okunur moda geçti"),
-            (4, "önbellek koruması arızalı"),
+            (0, s!("yedek alan tükeniyor", "spare area is running out")),
+            (2, s!("güvenilirliği düştü", "reliability has degraded")),
+            (3, s!("salt okunur moda geçti", "switched to read-only mode")),
+            (4, s!("önbellek koruması arızalı", "cache protection has failed")),
         ] {
             if h.critical_bits & (1 << bit) != 0 {
-                bad.push(format!("Diskin kendi alarmı: {text}"));
+                bad.push(t!("Diskin kendi alarmı: {text}", "The disk's own alarm: {text}"));
             }
         }
         if h.spare_low && h.critical_bits & 1 == 0 {
-            bad.push("Yedek alan üreticinin sınırının altında".into());
+            bad.push(s!("Yedek alan üreticinin sınırının altında", "Spare area is below the maker's limit").into());
         }
         match h.life_left_pct {
-            Some(l) if l <= 10 => bad.push(format!("Kalan ömür %{l}")),
-            Some(l) if l <= 25 => warn.push(format!("Kalan ömür %{l}")),
+            Some(l) if l <= 10 => bad.push(t!("Kalan ömür %{l}", "{l}% of its life left")),
+            Some(l) if l <= 25 => warn.push(t!("Kalan ömür %{l}", "{l}% of its life left")),
             _ => {}
         }
         if let Some(n @ 1..) = h.pending {
-            bad.push(format!("{n} sektör okunamıyor ve onarılmayı bekliyor"));
+            bad.push(t!("{n} sektör okunamıyor ve onarılmayı bekliyor", "Unreadable sectors waiting for repair: {n}"));
         }
         if let Some(n @ 1..) = h.uncorrectable {
-            bad.push(format!("{n} sektör kurtarılamadı"));
+            bad.push(t!("{n} sektör kurtarılamadı", "Sectors that could not be recovered: {n}"));
         }
         match h.reallocated {
-            Some(n @ 50..) => bad.push(format!("{n} bozuk sektör yedeğiyle değiştirilmiş")),
-            Some(n @ 1..) => warn.push(format!("{n} bozuk sektör yedeğiyle değiştirilmiş")),
+            Some(n @ 50..) => bad.push(t!("{n} bozuk sektör yedeğiyle değiştirilmiş", "Bad sectors replaced with spares: {n}")),
+            Some(n @ 1..) => warn.push(t!("{n} bozuk sektör yedeğiyle değiştirilmiş", "Bad sectors replaced with spares: {n}")),
             _ => {}
         }
         if let Some(n @ 1..) = h.media_errors {
-            warn.push(format!("{n} veri bütünlüğü hatası kayıtlı"));
+            warn.push(t!("{n} veri bütünlüğü hatası kayıtlı", "Data integrity errors logged: {n}"));
         }
     }
     match d.windows_health {
-        Some(2) => bad.push("Windows bu diski \"sağlıksız\" olarak işaretlemiş".into()),
-        Some(1) => warn.push("Windows bu disk için uyarı veriyor".into()),
+        Some(2) => bad.push(s!("Windows bu diski \"sağlıksız\" olarak işaretlemiş", "Windows has marked this disk as \"unhealthy\"").into()),
+        Some(1) => warn.push(s!("Windows bu disk için uyarı veriyor", "Windows shows a warning for this disk").into()),
         _ => {}
     }
     if let Some(t) = &d.test
         && t.read_errors > 0
     {
-        bad.push(format!("Okuma testinde {} noktanın {} tanesi okunamadı", t.points, t.read_errors));
+        bad.push(t!("Okuma testinde {} noktanın {} tanesi okunamadı", "In the read test of {} points, {} could not be read", t.points, t.read_errors));
     }
 
     let summary = summary(d);
     if !bad.is_empty() {
-        out.push(Finding::new(Area::Disk, Level::Problem, format!("Disk arızalanıyor: {name}")).evs(bad).evs(warn).evs(summary).fix(BACKUP).lag(70));
+        out.push(Finding::new(Area::Disk, Level::Problem, t!("Disk arızalanıyor: {name}", "The disk is failing: {name}")).evs(bad).evs(warn).evs(summary).fix(backup()).lag(70));
     } else if !warn.is_empty() {
         out.push(
-            Finding::new(Area::Disk, Level::Warning, format!("Disk yıpranmış: {name}"))
+            Finding::new(Area::Disk, Level::Warning, t!("Disk yıpranmış: {name}", "The disk is worn: {name}"))
                 .evs(warn)
                 .evs(summary)
-                .fix("Yedeğini güncel tut ve birkaç hafta sonra tekrar ölç. Sayılar artıyorsa diski değiştir.")
+                .fix(s!("Yedeğini güncel tut ve birkaç hafta sonra tekrar ölç. Sayılar artıyorsa diski değiştir.", "Keep your backup current and measure again in a few weeks. If the numbers grow, replace the disk."))
                 .lag(15),
         );
     } else if d.health.is_some() {
-        let life = d.health.as_ref().and_then(|h| h.life_left_pct).map(|l| format!(", kalan ömür %{l}")).unwrap_or_default();
-        out.push(Finding::new(Area::Disk, Level::Good, format!("Disk sağlıklı: {name}{life}")).evs(summary));
+        let life = d.health.as_ref().and_then(|h| h.life_left_pct).map(|l| t!(", kalan ömür %{l}", ", {l}% life left")).unwrap_or_default();
+        out.push(Finding::new(Area::Disk, Level::Good, t!("Disk sağlıklı: {name}{life}", "The disk is healthy: {name}{life}")).evs(summary));
     } else {
-        let why = if d.usb { "USB kutusu diskin sağlık kaydını aktarmıyor olabilir." } else { "Disk ya da denetleyicisi sağlık kaydını vermedi." };
-        out.push(Finding::new(Area::Disk, Level::Unknown, format!("Sağlık kaydı okunamadı: {name}")).ev(why).evs(summary));
+        let why = if d.usb { s!("USB kutusu diskin sağlık kaydını aktarmıyor olabilir.", "The USB enclosure may not pass on the disk's health data.") } else { s!("Disk ya da denetleyicisi sağlık kaydını vermedi.", "The disk or its controller did not provide health data.") };
+        out.push(Finding::new(Area::Disk, Level::Unknown, t!("Sağlık kaydı okunamadı: {name}", "Health data could not be read: {name}")).ev(why).evs(summary));
     }
 
     if let Some(n @ 100..) = d.health.as_ref().and_then(|h| h.crc_errors) {
         out.push(
-            Finding::new(Area::Disk, Level::Warning, format!("SATA kablosu sorunlu olabilir: {}", d.model))
-                .ev(format!("{n} aktarım (CRC) hatası kayıtlı. Bu sayaç hiç sıfırlanmaz, eski bir sorundan kalmış olabilir."))
-                .fix("SATA kablosunu çıkarıp tak ya da değiştir. Sayı artmaya devam ediyorsa sorun sürüyordur.")
+            Finding::new(Area::Disk, Level::Warning, t!("SATA kablosu sorunlu olabilir: {}", "The SATA cable may be bad: {}", d.model))
+                .ev(t!("{n} aktarım (CRC) hatası kayıtlı. Bu sayaç hiç sıfırlanmaz, eski bir sorundan kalmış olabilir.", "Transfer (CRC) errors logged: {n}. This counter never resets, so it may be from an old problem."))
+                .fix(s!("SATA kablosunu çıkarıp tak ya da değiştir. Sayı artmaya devam ediyorsa sorun sürüyordur.", "Reseat or replace the SATA cable. If the number keeps growing, the problem is still there."))
                 .lag(20),
         );
     }
@@ -112,18 +115,18 @@ fn disk(d: &Disk, out: &mut Vec<Finding>) {
         && t >= limit
     {
         out.push(
-            Finding::new(Area::Disk, Level::Warning, format!("Disk çok sıcak: {} {t}°C", d.model))
-                .ev(format!("Bu disk türü için sınır {limit}°C."))
-                .fix("Kasa hava akışını düzelt; NVMe ise soğutucu tak. Isınan SSD kendini yavaşlatır.")
+            Finding::new(Area::Disk, Level::Warning, t!("Disk çok sıcak: {} {t}°C", "The disk is too hot: {} {t}°C", d.model))
+                .ev(t!("Bu disk türü için sınır {limit}°C.", "The limit for this type of disk is {limit}°C."))
+                .fix(s!("Kasa hava akışını düzelt; NVMe ise soğutucu tak. Isınan SSD kendini yavaşlatır.", "Improve the case airflow; for NVMe, add a heatsink. A hot SSD slows itself down."))
                 .lag(35),
         );
     }
     if d.system && d.kind == DiskKind::Hdd {
         out.push(
-            Finding::new(Area::Disk, Level::Problem, "Windows yavaş bir HDD'de kurulu")
+            Finding::new(Area::Disk, Level::Problem, s!("Windows yavaş bir HDD'de kurulu", "Windows is installed on a slow HDD"))
                 .ev(name.clone())
-                .ev("HDD'de rastgele okuma SSD'ye göre yaklaşık 100 kat yavaştır; açılış, güncelleme ve oyun yüklemelerinde bilgisayar kilitlenir gibi olur.")
-                .fix("Windows'u bir SSD'ye taşı. Bu bilgisayarda en çok fark yaratacak değişiklik budur.")
+                .ev(s!("HDD'de rastgele okuma SSD'ye göre yaklaşık 100 kat yavaştır; açılış, güncelleme ve oyun yüklemelerinde bilgisayar kilitlenir gibi olur.", "Random reads on an HDD are about 100 times slower than on an SSD; the computer seems to lock up while booting, updating and loading games."))
+                .fix(s!("Windows'u bir SSD'ye taşı. Bu bilgisayarda en çok fark yaratacak değişiklik budur.", "Move Windows to an SSD. No other change will make a bigger difference on this computer."))
                 .lag(85),
         );
     }
@@ -139,10 +142,10 @@ fn disk(d: &Disk, out: &mut Vec<Finding>) {
         };
         if t.seq_mbps < min_mbps || t.random_ms > max_ms {
             out.push(
-                Finding::new(Area::Disk, Level::Warning, format!("Disk beklenenden yavaş: {}", d.model))
-                    .ev(format!("Sıralı okuma {} MB/s (beklenen en az {})", num(t.seq_mbps, 0), num(min_mbps, 0)))
-                    .ev(format!("Rastgele okuma {} ms (beklenen en çok {})", num(t.random_ms, 2), num(max_ms, 0)))
-                    .fix("Başka program diski kullanırken ölçülmüş olabilir, testi tekrarla. Sürerse kablo/yuva, doluluk ve ısınmaya bak.")
+                Finding::new(Area::Disk, Level::Warning, t!("Disk beklenenden yavaş: {}", "The disk is slower than expected: {}", d.model))
+                    .ev(t!("Sıralı okuma {} MB/s (beklenen en az {})", "Sequential read {} MB/s (expected at least {})", num(t.seq_mbps, 0), num(min_mbps, 0)))
+                    .ev(t!("Rastgele okuma {} ms (beklenen en çok {})", "Random read {} ms (expected at most {})", num(t.random_ms, 2), num(max_ms, 0)))
+                    .fix(s!("Başka program diski kullanırken ölçülmüş olabilir, testi tekrarla. Sürerse kablo/yuva, doluluk ve ısınmaya bak.", "Another program may have been using the disk; repeat the test. If it stays slow, check the cable/slot, free space and temperature."))
                     .lag(if d.system { 45 } else { 20 }),
             );
         }
@@ -157,13 +160,13 @@ fn summary(d: &Disk) -> Vec<String> {
             p.push(format!("{t}°C"));
         }
         if let Some(x) = h.hours {
-            p.push(format!("{x} saat çalışmış"));
+            p.push(t!("{x} saat çalışmış", "{x} hours in use"));
         }
         if let Some(w) = h.written_tb {
-            p.push(format!("{} TB yazılmış", num(w, 1)));
+            p.push(t!("{} TB yazılmış", "{} TB written", num(w, 1)));
         }
         if let Some(u) = h.unsafe_shutdowns {
-            p.push(format!("{u} ani kapanma"));
+            p.push(t!("{u} ani kapanma", "unsafe shutdowns: {u}"));
         }
         if !p.is_empty() {
             v.push(p.join(", "));
@@ -172,8 +175,7 @@ fn summary(d: &Disk) -> Vec<String> {
     if let Some(t) = &d.test
         && t.points > 0
     {
-        v.push(format!(
-            "Okuma testi: {} MB/s, rastgele okuma {} ms, en uzun bekleme {} ms, {} nokta denendi",
+        v.push(t!("Okuma testi: {} MB/s, rastgele okuma {} ms, en uzun bekleme {} ms, {} nokta denendi", "Read test: {} MB/s, random read {} ms, longest wait {} ms, {} points tested",
             num(t.seq_mbps, 0), num(t.random_ms, 2), num(t.worst_ms, 0), t.points
         ));
     }
@@ -185,14 +187,14 @@ fn volume(v: &Volume) -> Option<Finding> {
         return None;
     }
     let pct = v.free_gb / v.total_gb * 100.0;
-    let ev = format!("{} GB boş / {} GB toplam (%{} boş)", num(v.free_gb, 1), num(v.total_gb, 0), num(pct, 0));
-    let fix = "Ayarlar > Sistem > Depolama'dan geçici dosyaları temizle, büyük oyun ve dosyaları başka diske taşı.";
-    let title = format!("{} sürücüsü", v.letter);
+    let ev = t!("{} GB boş / {} GB toplam (%{} boş)", "{} GB free / {} GB total ({}% free)", num(v.free_gb, 1), num(v.total_gb, 0), num(pct, 0));
+    let fix = s!("Ayarlar > Sistem > Depolama'dan geçici dosyaları temizle, büyük oyun ve dosyaları başka diske taşı.", "Clear temporary files in Settings > System > Storage and move large games and files to another disk.");
+    let title = t!("{} sürücüsü", "Drive {}", v.letter);
     Some(match (v.system, v.free_gb, pct) {
-        (true, f, _) if f < 5.0 => Finding::new(Area::Disk, Level::Problem, format!("{title} dolmuş")).ev(ev).fix(fix).lag(60),
-        (true, f, p) if f < 20.0 || p < 10.0 => Finding::new(Area::Disk, Level::Warning, format!("{title} dolmak üzere")).ev(ev).fix(fix).lag(30),
-        (false, _, p) if p < 5.0 => Finding::new(Area::Disk, Level::Info, format!("{title} neredeyse dolu")).ev(ev),
-        _ => Finding::new(Area::Disk, Level::Good, format!("{title} yeterince boş")).ev(ev),
+        (true, f, _) if f < 5.0 => Finding::new(Area::Disk, Level::Problem, t!("{title} dolmuş", "{title} is full")).ev(ev).fix(fix).lag(60),
+        (true, f, p) if f < 20.0 || p < 10.0 => Finding::new(Area::Disk, Level::Warning, t!("{title} dolmak üzere", "{title} is almost full")).ev(ev).fix(fix).lag(30),
+        (false, _, p) if p < 5.0 => Finding::new(Area::Disk, Level::Info, t!("{title} neredeyse dolu", "{title} is nearly full")).ev(ev),
+        _ => Finding::new(Area::Disk, Level::Good, t!("{title} yeterince boş", "{title} has enough free space")).ev(ev),
     })
 }
 

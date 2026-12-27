@@ -1,37 +1,74 @@
 # PC Check-up
 
-Bilgisayarı baştan sona inceleyip "neden kasıyor / neden kasmıyor" sorusuna kanıtlı cevap veren tek dosyalık Windows programı (Windows 10/11, 64 bit).
+[Türkçe](README.tr.md)
 
-Hiçbir ayarı değiştirmez, driver kurmaz, internete bağlanmaz. Yalnızca raporu yazar. Yerel ağı ölçmek için sadece modeme ping atar.
+A check-up for your Windows PC. One small program that looks at every device and driver, tests the hardware, watches the computer while you use it, and tells you **why it lags, or why it doesn't**, with evidence for every finding.
 
-## Kullanım
+**[Download the latest version](https://github.com/efeunshal-star/pc-checkup/releases/latest/download/pc-checkup.zip)** (Windows 10/11, 64-bit, no installation)
 
-`pc-checkup.exe` dosyasına çift tıkla, yönetici iznini onayla, 1-2-3'ten birini seç. Rapor masaüstüne HTML olarak kaydedilir.
+It changes no settings, installs no drivers and never goes online. The only thing it writes is its report.
 
-| Komut | Ne yapar |
-|---|---|
-| `--tam` | Tarama, 3 dakika izleme, işlemci/RAM/disk testi (6-7 dakika) |
-| `--izle` | Enter'a basılana kadar ölçer. Kasma anında **Ctrl+F8** |
-| `--hizli` | Yalnızca tarama (yaklaşık 1 dakika) |
-| `--dakika N` | İzleme süresi |
-| `--cikti KLASOR` | Raporu başka klasöre yazar |
-| `--sessiz` | Sonunda soru sormaz |
+![Sample report](docs/images/report.png)
 
-Program başka bir yönetici hesabıyla açılırsa rapor ortak masaüstüne (`C:\Users\Public\Desktop`) yazılır.
+*Sample report with made-up data.*
 
-## Sınırlar
+## How to use it
 
-- İşlemci sıcaklığı ölçülmez: bunun için çekirdek sürücüsü gerekir, anti-cheat ve antivirüsler engeller.
-- Ekran kartına yük testi yapılmaz; izleme modunda oyun oynarken ölçülür.
-- RAM testi yalnızca boş belleğin yarısını (en çok 4 GB) dener.
-- USB kutusundaki disklerin sağlık kaydı çoğunlukla okunamaz.
-- İnternet olmadığı için "daha yeni driver var mı" bilinmez, yalnızca driver'ın yaşı gösterilir.
+1. Extract the zip and double-click `pc-checkup.exe`.
+2. Accept the administrator prompt. Disk health and error logs cannot be read without it.
+3. Pick a mode. The report is saved to your desktop as a single HTML file.
 
-## Derleme
+| Mode | What it does | Time |
+|---|---|---|
+| **Full check-up** | Scan, 3 minutes of monitoring, then CPU, RAM and disk tests | 6-7 min |
+| **Monitor mode** | Measures while you play or work. Press **Ctrl+F8** the moment it lags | Until you stop it |
+| **Quick scan** | Drivers, hardware and error logs only | About 1 min |
 
-    rustup target add x86_64-pc-windows-gnu      # Linux'ta ayrıca: gcc-mingw-w64-x86-64
-    cargo build --release --target x86_64-pc-windows-gnu
+The program opens in Turkish on a Turkish Windows and in English everywhere else. You can switch from the menu.
+
+Windows may say "Windows protected your PC" because the program is not code-signed. Choose **More info > Run anyway**, or build it yourself from this source.
+
+## What it checks
+
+- **Drivers:** missing, broken or disabled ones. Devices without a name are identified from their hardware ID.
+- **Disks:** health data (SMART), remaining life, temperature, bad sectors, speed and free space.
+- **CPU:** a load test that verifies every calculation and detects throttling.
+- **RAM:** amount, speed, single-channel setups, and a pattern test of free memory.
+- **Graphics:** temperature, video memory, PCIe link, monitors running below their refresh rate or plugged into the motherboard.
+- **Windows:** blue screens, hardware errors, disk timeouts and driver crashes from the last 30 days, with stop codes explained.
+- **Laptop battery:** remaining capacity compared to new.
+- **While monitoring:** CPU, RAM, disk, graphics card, driver latency and the connection to your router, once a second. When the system stutters, it records what hit its limit and which program was responsible.
+
+Anything that cannot be read is reported as unreadable, never guessed.
+
+## Command line
+
+    pc-checkup.exe --full | --watch | --quick
+                   --minutes N       monitoring time
+                   --out FOLDER      where to save the report
+                   --quiet           do not ask anything at the end
+                   --lang en|tr
+
+If you run it with a different administrator account, as is common on company computers, the report goes to the shared desktop (`C:\Users\Public\Desktop`) so the person at the screen can see it.
+
+## Limits
+
+- CPU temperature is not measured. That needs a kernel driver, which anti-cheat and antivirus software often block.
+- There is no graphics load test. Use monitor mode while playing.
+- The RAM test covers half of the free memory, up to 4 GB.
+- Most USB enclosures do not pass on disk health data.
+- Being offline, it can show how old a driver is but not whether a newer one exists.
+
+The report contains disk serial numbers, program names and your computer's name. Look it over before sharing it.
+
+## Building
+
+    cargo build --release
     cargo test
-    cargo run --example ornek_rapor > ornek.html
+    cargo run --example ornek_rapor -- en > sample.html
 
-Teşhis kuralları `src/rules/`, Windows'tan veri okuma `src/win/` altında.
+On Linux, install `gcc-mingw-w64-x86-64` and build with `--target x86_64-pc-windows-gnu`.
+
+The diagnosis rules are in `src/rules/` and run on any system. The code that reads from Windows is in `src/win/`. Every message is written in both languages side by side. Code comments are in Turkish.
+
+Every push is built, tested and run on a real Windows machine by GitHub Actions. Changing `version` in `Cargo.toml` publishes a new release.

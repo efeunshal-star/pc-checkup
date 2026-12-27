@@ -6,6 +6,7 @@ pub mod storage;
 pub mod system;
 pub mod watch;
 
+use crate::lang::english;
 use crate::model::*;
 
 pub fn run(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
@@ -49,13 +50,24 @@ pub fn verdict(findings: &[Finding]) -> (Verdict, Vec<&Finding>) {
     }
 }
 
-/// Türkçe ondalık: 5.25 -> "5,3"
+/// Dile göre ondalık: "5,3" / "5.3"
 pub fn num(v: f64, digits: usize) -> String {
-    format!("{v:.digits$}").replace('.', ",")
+    let n = format!("{v:.digits$}");
+    if english() { n } else { n.replace('.', ",") }
+}
+
+/// Dile göre yüzde: "%42" / "42%"
+pub fn pct(v: f64) -> String {
+    crate::t!("%{}", "{}%", num(v, 0))
+}
+
+/// 27.12.2026 / 27 Dec 2026: İngilizcede gün-ay karışmasın diye ay adıyla
+pub fn date_format() -> &'static str {
+    crate::s!("%d.%m.%Y", "%d %b %Y")
 }
 
 pub fn date(d: chrono::NaiveDate) -> String {
-    d.format("%d.%m.%Y").to_string()
+    d.format(date_format()).to_string()
 }
 
 pub(crate) fn avg(it: impl Iterator<Item = f64>) -> Option<f64> {

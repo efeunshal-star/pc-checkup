@@ -1,4 +1,5 @@
 //! WMI sorguları. Bozuk WMI sonsuza dek bekletebilir; her iş kendi iş parçacığında ve süreli çalışır.
+use crate::t;
 use std::collections::HashMap;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -85,11 +86,11 @@ impl<T> Job<T> {
         match self.rx.recv_timeout(Duration::from_secs(90)) {
             Ok(Ok(v)) => Some(v),
             Ok(Err(e)) => {
-                unread.push(format!("{} okunamadı: {e}", self.what));
+                unread.push(t!("{} okunamadı: {e}", "{} could not be read: {e}", self.what));
                 None
             }
             Err(_) => {
-                unread.push(format!("{} okunamadı: Windows 90 saniyede cevap vermedi", self.what));
+                unread.push(t!("{} okunamadı: Windows 90 saniyede cevap vermedi", "{} could not be read: Windows did not respond within 90 seconds", self.what));
                 None
             }
         }

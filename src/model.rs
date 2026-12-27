@@ -1,4 +1,5 @@
 //! Toplanan ham veri. Kurallar yalnızca bu yapılara bakar, Windows'a doğrudan dokunmaz.
+use crate::s;
 use chrono::NaiveDate;
 
 #[derive(Debug, Clone, Default)]
@@ -297,11 +298,11 @@ pub enum Level {
 impl Level {
     pub fn label(self) -> &'static str {
         match self {
-            Level::Problem => "SORUN",
-            Level::Warning => "UYARI",
-            Level::Unknown => "OKUNAMADI",
-            Level::Info => "BİLGİ",
-            Level::Good => "İYİ",
+            Level::Problem => s!("SORUN", "PROBLEM"),
+            Level::Warning => s!("UYARI", "WARNING"),
+            Level::Unknown => s!("OKUNAMADI", "UNREADABLE"),
+            Level::Info => s!("BİLGİ", "INFO"),
+            Level::Good => s!("İYİ", "GOOD"),
         }
     }
 }
@@ -324,14 +325,14 @@ impl Area {
     ];
     pub fn label(self) -> &'static str {
         match self {
-            Area::Drivers => "Aygıtlar ve driver'lar",
-            Area::Cpu => "İşlemci",
+            Area::Drivers => s!("Aygıtlar ve driver'lar", "Devices and drivers"),
+            Area::Cpu => s!("İşlemci", "CPU"),
             Area::Ram => "RAM",
-            Area::Gpu => "Ekran kartı ve monitör",
-            Area::Disk => "Diskler",
-            Area::Power => "Güç ve pil",
-            Area::System => "Windows ve hata kayıtları",
-            Area::Watch => "İzleme",
+            Area::Gpu => s!("Ekran kartı ve monitör", "Graphics card and monitor"),
+            Area::Disk => s!("Diskler", "Disks"),
+            Area::Power => s!("Güç ve pil", "Power and battery"),
+            Area::System => s!("Windows ve hata kayıtları", "Windows and error logs"),
+            Area::Watch => s!("İzleme", "Monitoring"),
         }
     }
 }

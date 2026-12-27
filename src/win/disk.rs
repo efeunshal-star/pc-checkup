@@ -1,4 +1,5 @@
 //! Diskler: kimlik, SMART ve salt okunur hız testi. Bu dosyada yazma çağrısı yoktur.
+use crate::s;
 use super::wmiq::Wmi;
 use super::*;
 use crate::model::*;
@@ -89,7 +90,7 @@ fn one(index: u32, sys: Option<u32>) -> Option<Disk> {
         serial: text(24).trim_end_matches('.').to_string(),
         kind,
         bus: match bus {
-            1 => "SCSI", 3 => "ATA", 7 => "USB", 8 => "RAID", 10 => "SAS", 11 => "SATA", 12 => "SD", 13 => "eMMC", 14 | 15 => "Sanal", 17 => "NVMe", _ => "Bilinmiyor",
+            1 => "SCSI", 3 => "ATA", 7 => "USB", 8 => "RAID", 10 => "SAS", 11 => "SATA", 12 => "SD", 13 => "eMMC", 14 | 15 => s!("Sanal", "Virtual"), 17 => "NVMe", _ => s!("Bilinmiyor", "Unknown"),
         }
         .into(),
         usb: bus == 7,

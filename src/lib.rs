@@ -1,4 +1,5 @@
 //! PC Check-up: donanım, driver ve performans teşhisi.
+pub mod lang;
 pub mod model;
 pub mod parse;
 pub mod report;

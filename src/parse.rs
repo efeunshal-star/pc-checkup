@@ -1,4 +1,5 @@
 //! Windows'tan gelen metinleri yapıya çeviren saf fonksiyonlar.
+use crate::{s, t};
 use crate::model::*;
 use crate::rules::events::bugcheck;
 use chrono::{DateTime, Local, NaiveDate};
@@ -51,7 +52,7 @@ pub fn event(xml: &str) -> Option<Event> {
     let d = roxmltree::Document::parse(xml).ok()?;
     let find = |t: &str| d.descendants().find(|n| n.tag_name().name() == t);
     let time = find("TimeCreated")?.attribute("SystemTime")?;
-    let time = DateTime::parse_from_rfc3339(time).ok()?.with_timezone(&Local).format("%d.%m.%Y %H:%M").to_string();
+    let time = DateTime::parse_from_rfc3339(time).ok()?.with_timezone(&Local).format(&format!("{} %H:%M", crate::rules::date_format())).to_string();
     Some(Event {
         time,
         provider: find("Provider")?.attribute("Name").unwrap_or("").to_string(),
@@ -80,11 +81,11 @@ pub fn group(kind: EventKind, mut ev: Vec<Event>) -> Option<EventGroup> {
         let d = match kind {
             BlueScreen => {
                 let code = first.split_whitespace().next().and_then(|c| u32::from_str_radix(c.trim_start_matches("0x"), 16).ok());
-                code.map(|c| format!("Kod 0x{c:X}: {}", bugcheck(c))).unwrap_or_else(|| "Kod okunamadı".into())
+                code.map(|c| t!("Kod 0x{c:X}: {}", "Code 0x{c:X}: {}", bugcheck(c))).unwrap_or_else(|| s!("Kod okunamadı", "Code could not be read").into())
             }
             UnexpectedShutdown => match e.get("PowerButtonTimestamp") {
-                Some(t) if t != "0" && !t.is_empty() => "Güç tuşuna basılı tutularak kapatılmış".into(),
-                _ => "Elektrik kesilmiş ya da sistem donmuş".into(),
+                Some(t) if t != "0" && !t.is_empty() => s!("Güç tuşuna basılı tutularak kapatılmış", "Turned off by holding the power button").into(),
+                _ => s!("Elektrik kesilmiş ya da sistem donmuş", "Power was lost or the system froze").into(),
             },
             AppCrash | AppHang | DiskBadBlock => first.to_string(),
             _ => e.provider.clone(),
@@ -95,7 +96,7 @@ pub fn group(kind: EventKind, mut ev: Vec<Event>) -> Option<EventGroup> {
     }
     let mut t: Vec<_> = tally.into_iter().collect();
     t.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-    Some(EventGroup { kind, count: ev.len(), last, details: t.into_iter().map(|(d, n)| format!("{d} ({n} kez)")).collect() })
+    Some(EventGroup { kind, count: ev.len(), last, details: t.into_iter().map(|(d, n)| t!("{d} ({n} kez)", "{d} ({n}x)")).collect() })
 }
 
 #[cfg(test)]

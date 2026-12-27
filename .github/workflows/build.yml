@@ -1,0 +1,86 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # Self-contained exe: no Visual C++ runtime needed on the target computer
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rule tests
+        run: cargo test --release --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Run it on this Windows machine
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory reports | Out-Null
+          $exe = "target\release\pc-checkup.exe"
+          & $exe --quick --quiet --lang tr --out reports
+          if ($LASTEXITCODE -ne 0) { throw "quick scan failed: $LASTEXITCODE" }
+          & $exe --full --minutes 0.5 --quiet --lang en --out reports
+          if ($LASTEXITCODE -ne 0) { throw "full check-up failed: $LASTEXITCODE" }
+          $files = @(Get-ChildItem reports -Filter *.html)
+          if ($files.Count -ne 2) { throw "expected 2 reports, found $($files.Count)" }
+          $full = $files | ForEach-Object { Get-Content $_ -Raw -Encoding utf8 } | Where-Object { $_ -match "<html lang=en>" }
+          # These work on every healthy Windows; if one is missing, our reading code is broken
+          foreach ($bad in "error logs could not be read", "CPU usage could not be monitored", "device list could not be read", "Disks could not be read", "RAM test could not run") {
+            if ($full -match $bad) { throw "report says: $bad" }
+          }
+          if ($full -notmatch "CPU passed the load test|slows itself down") { throw "CPU test result missing" }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory package | Out-Null
+          Copy-Item target\release\pc-checkup.exe package
+          Compress-Archive package\pc-checkup.exe package\pc-checkup.zip
+          Get-ChildItem package -File | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content SHA256SUMS.txt
+          Move-Item SHA256SUMS.txt package
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pc-checkup
+          path: package
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-reports
+          path: reports
+
+  # A new version in Cargo.toml becomes a new release. Same version: nothing is published.
+  release:
+    needs: windows
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish if the version is new
+        run: |
+          version="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "$version is already published"
+            exit 0
+          fi
+          gh run download "$GITHUB_RUN_ID" --name pc-checkup --dir package
+          (cd package && sed 's/\r$//' SHA256SUMS.txt | sha256sum --check)
+          gh release create "$version" package/* --target "$GITHUB_SHA" --title "PC Check-up $version" --notes-file .github/release-notes.md

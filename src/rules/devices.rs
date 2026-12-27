@@ -1,3 +1,4 @@
+use crate::{s, t};
 use super::date;
 use crate::model::*;
 
@@ -17,15 +18,15 @@ pub enum Kind {
 impl Kind {
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Display => "Ekran kartı",
-            Kind::Audio => "Ses kartı",
-            Kind::Network => "Ağ kartı (Ethernet/Wi-Fi)",
+            Kind::Display => s!("Ekran kartı", "Graphics card"),
+            Kind::Audio => s!("Ses kartı", "Sound card"),
+            Kind::Network => s!("Ağ kartı (Ethernet/Wi-Fi)", "Network card (Ethernet/Wi-Fi)"),
             Kind::Bluetooth => "Bluetooth",
-            Kind::Chipset => "Anakart yonga seti",
-            Kind::Storage => "Disk denetleyicisi",
+            Kind::Chipset => s!("Anakart yonga seti", "Motherboard chipset"),
+            Kind::Storage => s!("Disk denetleyicisi", "Disk controller"),
             Kind::Usb => "USB",
-            Kind::Processor => "İşlemci",
-            Kind::Other => "Tanınmayan aygıt",
+            Kind::Processor => s!("İşlemci", "CPU"),
+            Kind::Other => s!("Tanınmayan aygıt", "Unrecognized device"),
         }
     }
 }
@@ -112,40 +113,39 @@ pub fn nvidia_version(v: &str) -> Option<String> {
 
 fn code_text(c: u32) -> &'static str {
     match c {
-        1 => "aygıt doğru yapılandırılmamış",
-        3 => "driver bozuk ya da bellek yetersiz",
-        10 => "aygıt başlatılamıyor",
-        12 => "aygıt için yeterli kaynak yok",
-        14 => "bilgisayarın yeniden başlatılması gerekiyor",
-        18 => "driver yeniden kurulmalı",
-        19 => "kayıt defteri bilgisi bozuk",
-        21 => "aygıt kaldırılıyor",
-        22 => "aygıt elle devre dışı bırakılmış",
-        24 => "aygıt yok ya da düzgün çalışmıyor",
-        28 => "driver kurulu değil",
-        29 => "aygıt BIOS'tan kapatılmış",
-        31 | 32 => "Windows gerekli driver'ı yükleyemiyor",
-        37 | 39 => "driver bozuk ya da eksik",
-        38 => "driver'ın eski kopyası hâlâ bellekte",
-        40 | 41 => "driver yüklendi ama aygıtı bulamadı",
-        43 => "aygıt sorun bildirdiği için Windows onu durdurdu",
-        48 => "driver Windows tarafından engellendi",
-        52 => "driver'ın dijital imzası doğrulanamadı",
-        _ => "aygıt düzgün çalışmıyor",
+        1 => s!("aygıt doğru yapılandırılmamış", "the device is not configured correctly"),
+        3 => s!("driver bozuk ya da bellek yetersiz", "the driver is corrupted or memory is low"),
+        10 => s!("aygıt başlatılamıyor", "the device cannot start"),
+        12 => s!("aygıt için yeterli kaynak yok", "not enough resources for the device"),
+        14 => s!("bilgisayarın yeniden başlatılması gerekiyor", "the computer needs a restart"),
+        18 => s!("driver yeniden kurulmalı", "the driver must be reinstalled"),
+        19 => s!("kayıt defteri bilgisi bozuk", "its registry information is damaged"),
+        21 => s!("aygıt kaldırılıyor", "the device is being removed"),
+        22 => s!("aygıt elle devre dışı bırakılmış", "the device was disabled by hand"),
+        24 => s!("aygıt yok ya da düzgün çalışmıyor", "the device is absent or not working properly"),
+        28 => s!("driver kurulu değil", "no driver is installed"),
+        29 => s!("aygıt BIOS'tan kapatılmış", "the device is turned off in the BIOS"),
+        31 | 32 => s!("Windows gerekli driver'ı yükleyemiyor", "Windows cannot load the required driver"),
+        37 | 39 => s!("driver bozuk ya da eksik", "the driver is corrupted or missing"),
+        38 => s!("driver'ın eski kopyası hâlâ bellekte", "an old copy of the driver is still in memory"),
+        40 | 41 => s!("driver yüklendi ama aygıtı bulamadı", "the driver loaded but could not find the device"),
+        43 => s!("aygıt sorun bildirdiği için Windows onu durdurdu", "Windows stopped the device because it reported problems"),
+        48 => s!("driver Windows tarafından engellendi", "the driver was blocked by Windows"),
+        52 => s!("driver'ın dijital imzası doğrulanamadı", "the driver's digital signature could not be verified"),
+        _ => s!("aygıt düzgün çalışmıyor", "the device is not working properly"),
     }
 }
 
 fn how_to_install(kind: Kind, vendor: Option<&str>, laptop: bool) -> String {
-    let maker = if laptop { "laptop üreticisinin destek sayfasından" } else { "anakart üreticisinin destek sayfasından" };
+    let maker = if laptop { s!("laptop üreticisinin destek sayfasından", "the laptop maker's support page") } else { s!("anakart üreticisinin destek sayfasından", "the motherboard maker's support page") };
     match (kind, vendor) {
         (Kind::Display, Some(v @ ("NVIDIA" | "AMD" | "Intel"))) => {
-            format!("{v}'nin resmi sitesinden ekran kartı modeline uygun driver'ı indirip kur, sonra yeniden başlat.")
+            t!("{v}'nin resmi sitesinden ekran kartı modeline uygun driver'ı indirip kur, sonra yeniden başlat.", "Download the driver for your graphics card model from the official {v} site, install it, then restart.")
         }
-        (Kind::Network, _) => format!(
-            "Bu bilgisayarda internet olmayabilir: ağ driver'ını başka bir cihazda {maker} indirip USB ile taşı."
+        (Kind::Network, _) => t!("Bu bilgisayarda internet olmayabilir: ağ driver'ını başka bir cihazda {maker} indirip USB ile taşı.", "This computer may have no internet: on another device, download the network driver from {maker} and bring it over on a USB stick."
         ),
-        (Kind::Chipset, _) => format!("Yonga seti (chipset) driver paketini {maker} indirip kur."),
-        _ => format!("Driver'ı {maker} indirip kur. Windows Update > İsteğe bağlı güncelleştirmeler de işe yarayabilir."),
+        (Kind::Chipset, _) => t!("Yonga seti (chipset) driver paketini {maker} indirip kur.", "Download and install the chipset driver package from {maker}."),
+        _ => t!("Driver'ı {maker} indirip kur. Windows Update > İsteğe bağlı güncelleştirmeler de işe yarayabilir.", "Download and install the driver from {maker}. Windows Update > Optional updates may also have it."),
     }
 }
 
@@ -157,16 +157,16 @@ fn describe(d: &Device, kind: Kind) -> String {
 pub fn check(s: &Snapshot) -> Vec<Finding> {
     let mut out = vec![];
     if s.devices.is_empty() {
-        return vec![Finding::new(Area::Drivers, Level::Unknown, "Aygıt listesi okunamadı")];
+        return vec![Finding::new(Area::Drivers, Level::Unknown, s!("Aygıt listesi okunamadı", "The device list could not be read"))];
     }
     for d in &s.devices {
         let kind = classify(d);
         let id = d.hw_ids.first().unwrap_or(&d.id);
         if kind == Kind::Display && is_basic_display(d) && !s.computer.virtual_machine {
             out.push(
-                Finding::new(Area::Drivers, Level::Problem, "Ekran kartı driver'ı yok")
-                    .ev(format!("Windows geçici temel sürücüyle çalışıyor: {}", describe(d, kind)))
-                    .ev(format!("Donanım kimliği: {id}"))
+                Finding::new(Area::Drivers, Level::Problem, s!("Ekran kartı driver'ı yok", "Graphics card driver is missing"))
+                    .ev(t!("Windows geçici temel sürücüyle çalışıyor: {}", "Windows is using its temporary basic driver: {}", describe(d, kind)))
+                    .ev(t!("Donanım kimliği: {id}", "Hardware ID: {id}"))
                     .fix(how_to_install(kind, vendor(d), s.computer.laptop))
                     .lag(95),
             );
@@ -178,20 +178,20 @@ pub fn check(s: &Snapshot) -> Vec<Finding> {
         }
         let name = describe(d, kind);
         let f = match d.error_code {
-            28 => Finding::new(Area::Drivers, Level::Problem, format!("{} driver'ı yok", kind.label()))
+            28 => Finding::new(Area::Drivers, Level::Problem, t!("{} driver'ı yok", "{} driver is missing", kind.label()))
                 .fix(how_to_install(kind, vendor(d), s.computer.laptop)),
             22 | 29 => Finding::new(
                 Area::Drivers,
                 if kind == Kind::Display { Level::Warning } else { Level::Info },
-                format!("{} kapatılmış: {name}", kind.label()),
+                t!("{} kapatılmış: {name}", "{} is disabled: {name}", kind.label()),
             )
-            .fix("Bilerek kapatmadıysan Aygıt Yöneticisi'nden etkinleştir."),
-            14 => Finding::new(Area::Drivers, Level::Warning, format!("{name}: yeniden başlatma bekliyor"))
-                .fix("Bilgisayarı yeniden başlat."),
-            43 => Finding::new(Area::Drivers, Level::Problem, format!("{} hata veriyor: {name}", kind.label())).fix(
-                "Driver'ı kaldırıp yeniden kur. Hata sürerse aygıtı başka yuva/port ya da başka bilgisayarda dene; donanım arızası olabilir.",
+            .fix(s!("Bilerek kapatmadıysan Aygıt Yöneticisi'nden etkinleştir.", "If you did not disable it on purpose, enable it in Device Manager.")),
+            14 => Finding::new(Area::Drivers, Level::Warning, t!("{name}: yeniden başlatma bekliyor", "{name}: waiting for a restart"))
+                .fix(s!("Bilgisayarı yeniden başlat.", "Restart the computer.")),
+            43 => Finding::new(Area::Drivers, Level::Problem, t!("{} hata veriyor: {name}", "{} is reporting an error: {name}", kind.label())).fix(
+                s!("Driver'ı kaldırıp yeniden kur. Hata sürerse aygıtı başka yuva/port ya da başka bilgisayarda dene; donanım arızası olabilir.", "Remove and reinstall the driver. If the error stays, try the device in another slot/port or another computer; it may be faulty."),
             ),
-            _ => Finding::new(Area::Drivers, Level::Problem, format!("{} driver'ı çalışmıyor: {name}", kind.label()))
+            _ => Finding::new(Area::Drivers, Level::Problem, t!("{} driver'ı çalışmıyor: {name}", "{} driver is not working: {name}", kind.label()))
                 .fix(how_to_install(kind, vendor(d), s.computer.laptop)),
         };
         let lag = match (kind, d.error_code) {
@@ -203,9 +203,9 @@ pub fn check(s: &Snapshot) -> Vec<Finding> {
             _ => 0,
         };
         out.push(
-            f.ev(format!("Aygıt: {name}"))
-                .ev(format!("Aygıt Yöneticisi hata kodu {}: {}", d.error_code, code_text(d.error_code)))
-                .ev(format!("Donanım kimliği: {id}"))
+            f.ev(t!("Aygıt: {name}", "Device: {name}"))
+                .ev(t!("Aygıt Yöneticisi hata kodu {}: {}", "Device Manager error code {}: {}", d.error_code, code_text(d.error_code)))
+                .ev(t!("Donanım kimliği: {id}", "Hardware ID: {id}"))
                 .lag(lag),
         );
     }
@@ -215,16 +215,16 @@ pub fn check(s: &Snapshot) -> Vec<Finding> {
     let has = |k: Kind| s.computer.virtual_machine || s.devices.iter().any(|d| classify(d) == k && physical(d));
     if !has(Kind::Audio) {
         out.push(
-            Finding::new(Area::Drivers, Level::Warning, "Ses kartı hiç görünmüyor")
-                .ev("Aygıt listesinde ses aygıtı yok (driver'sız olanlar dahil).")
-                .fix("BIOS'ta dahili sesin (HD Audio) açık olduğunu kontrol et."),
+            Finding::new(Area::Drivers, Level::Warning, s!("Ses kartı hiç görünmüyor", "No sound card is visible"))
+                .ev(s!("Aygıt listesinde ses aygıtı yok (driver'sız olanlar dahil).", "The device list has no audio device (including ones without a driver)."))
+                .fix(s!("BIOS'ta dahili sesin (HD Audio) açık olduğunu kontrol et.", "Check that onboard audio (HD Audio) is enabled in the BIOS.")),
         );
     }
     if !has(Kind::Network) {
         out.push(
-            Finding::new(Area::Drivers, Level::Warning, "Ağ kartı hiç görünmüyor")
-                .ev("Aygıt listesinde Ethernet ya da Wi-Fi kartı yok.")
-                .fix("BIOS'ta ağ kartının açık olduğunu kontrol et; Wi-Fi kartı yerinden oynamış olabilir."),
+            Finding::new(Area::Drivers, Level::Warning, s!("Ağ kartı hiç görünmüyor", "No network card is visible"))
+                .ev(s!("Aygıt listesinde Ethernet ya da Wi-Fi kartı yok.", "The device list has no Ethernet or Wi-Fi card."))
+                .fix(s!("BIOS'ta ağ kartının açık olduğunu kontrol et; Wi-Fi kartı yerinden oynamış olabilir.", "Check that the network card is enabled in the BIOS; the Wi-Fi card may have come loose.")),
         );
     }
 
@@ -238,7 +238,7 @@ pub fn check(s: &Snapshot) -> Vec<Finding> {
             Kind::Display => out.push(display_driver(d, drv, s.today)),
             // Ses denetleyicisi (sınıfı System) ses kartının kendisi değildir, iki kez sayılmasın
             Kind::Audio | Kind::Network if !d.class.eq_ignore_ascii_case("system") => out.push(
-                Finding::new(Area::Drivers, Level::Good, format!("{} driver'ı kurulu: {}", kind.label(), d.name))
+                Finding::new(Area::Drivers, Level::Good, t!("{} driver'ı kurulu: {}", "{} driver is installed: {}", kind.label(), d.name))
                     .ev(driver_line(drv)),
             ),
             _ => {}
@@ -247,8 +247,8 @@ pub fn check(s: &Snapshot) -> Vec<Finding> {
     let cpus: Vec<_> = s.devices.iter().filter(|d| classify(d) == Kind::Processor).collect();
     if !cpus.is_empty() && cpus.iter().all(|d| d.error_code == 0) {
         out.push(
-            Finding::new(Area::Drivers, Level::Good, "İşlemci driver'ı kurulu")
-                .ev("İşlemciler Windows'un kendi sürücüsünü kullanır; ayrıca kurulması gerekmez."),
+            Finding::new(Area::Drivers, Level::Good, s!("İşlemci driver'ı kurulu", "CPU driver is installed"))
+                .ev(s!("İşlemciler Windows'un kendi sürücüsünü kullanır; ayrıca kurulması gerekmez.", "CPUs use the driver built into Windows; nothing extra needs to be installed.")),
         );
     }
     if !s.computer.virtual_machine {
@@ -256,7 +256,7 @@ pub fn check(s: &Snapshot) -> Vec<Finding> {
     }
     let bad = s.devices.iter().filter(|d| !matches!(d.error_code, 0 | 22 | 29 | 45)).count();
     if bad == 0 {
-        out.push(Finding::new(Area::Drivers, Level::Good, format!("{} aygıtın hiçbiri hata bildirmiyor", s.devices.len())));
+        out.push(Finding::new(Area::Drivers, Level::Good, t!("{} aygıtın hiçbiri hata bildirmiyor", "None of the {} devices reports an error", s.devices.len())));
     }
     out
 }
@@ -271,17 +271,17 @@ fn chipset(s: &Snapshot) -> Finding {
             })
     });
     match v {
-        Some(d) => Finding::new(Area::Drivers, Level::Good, "Yonga seti (chipset) driver'ı kurulu")
+        Some(d) => Finding::new(Area::Drivers, Level::Good, s!("Yonga seti (chipset) driver'ı kurulu", "Chipset driver is installed"))
             .ev(format!("{}: {}", d.name, driver_line(d.driver.as_ref().unwrap()))),
-        None => Finding::new(Area::Drivers, Level::Info, "Yonga seti Windows'un genel sürücüsüyle çalışıyor")
-            .ev("Intel ya da AMD imzalı yonga seti driver'ı bulunamadı.")
-            .fix("Çoğu zaman sorun çıkarmaz. Uyku, USB ya da güç sorunu varsa üreticinin chipset paketini kur."),
+        None => Finding::new(Area::Drivers, Level::Info, s!("Yonga seti Windows'un genel sürücüsüyle çalışıyor", "The chipset is running on the generic Windows driver"))
+            .ev(s!("Intel ya da AMD imzalı yonga seti driver'ı bulunamadı.", "No chipset driver from Intel or AMD was found."))
+            .fix(s!("Çoğu zaman sorun çıkarmaz. Uyku, USB ya da güç sorunu varsa üreticinin chipset paketini kur.", "This is usually fine. If you have sleep, USB or power problems, install the maker's chipset package.")),
     }
 }
 
 fn driver_line(d: &Driver) -> String {
-    let when = d.date.map(date).unwrap_or_else(|| "tarih yok".into());
-    format!("Sürüm {}, {}, sağlayan: {}", d.version, when, d.provider)
+    let when = d.date.map(date).unwrap_or_else(|| s!("tarih yok", "no date").into());
+    t!("Sürüm {}, {}, sağlayan: {}", "Version {}, {}, provider: {}", d.version, when, d.provider)
 }
 
 fn display_driver(d: &Device, drv: &Driver, today: chrono::NaiveDate) -> Finding {
@@ -289,12 +289,12 @@ fn display_driver(d: &Device, drv: &Driver, today: chrono::NaiveDate) -> Finding
     let ver = nvidia.then(|| nvidia_version(&drv.version)).flatten().unwrap_or(drv.version.clone());
     let months = drv.date.map(|x| (today - x).num_days() / 30);
     match months {
-        Some(m) if m > 12 => Finding::new(Area::Drivers, Level::Warning, format!("Ekran kartı driver'ı {m} aylık: {}", d.name))
-            .ev(format!("Kurulu sürüm {ver}. {}", driver_line(drv)))
-            .ev("Program internete çıkmadığı için daha yenisi olup olmadığını kontrol edemez.")
-            .fix("Üreticinin sitesinden yenisi var mı bak. Çok eski kartlara artık yeni sürüm çıkmayabilir.")
+        Some(m) if m > 12 => Finding::new(Area::Drivers, Level::Warning, t!("Ekran kartı driver'ı {m} aylık: {}", "Graphics card driver is {m} months old: {}", d.name))
+            .ev(t!("Kurulu sürüm {ver}. {}", "Installed version {ver}. {}", driver_line(drv)))
+            .ev(s!("Program internete çıkmadığı için daha yenisi olup olmadığını kontrol edemez.", "The program does not go online, so it cannot check whether a newer one exists."))
+            .fix(s!("Üreticinin sitesinden yenisi var mı bak. Çok eski kartlara artık yeni sürüm çıkmayabilir.", "Check the maker's site for a newer one. Very old cards may no longer get new versions."))
             .lag(20),
-        _ => Finding::new(Area::Drivers, Level::Good, format!("Ekran kartı driver'ı kurulu: {} ({ver})", d.name)).ev(driver_line(drv)),
+        _ => Finding::new(Area::Drivers, Level::Good, t!("Ekran kartı driver'ı kurulu: {} ({ver})", "Graphics card driver is installed: {} ({ver})", d.name)).ev(driver_line(drv)),
     }
 }
 
