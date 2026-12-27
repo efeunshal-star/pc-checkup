@@ -5,6 +5,7 @@ use super::*;
 use crate::model::*;
 use crate::smart::{parse_ata, parse_nvme};
 use std::alloc::{Layout, alloc_zeroed, dealloc};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Storage::FileSystem::*;
@@ -190,49 +191,65 @@ impl Drop for Buffer {
     }
 }
 
+const MB: usize = 1 << 20;
+
+fn open_disk(index: u32) -> Option<Handle> {
+    open(&format!("\\\\.\\PhysicalDrive{index}"), READ, FILE_FLAG_NO_BUFFERING)
+}
+
+/// Bir okumanın süresi (saniye) ya da Windows hata kodu
+fn read(h: &Handle, buf: &mut Buffer, at: u64, n: usize) -> Result<f64, u32> {
+    let start = Instant::now();
+    let mut got = 0u32;
+    unsafe { SetFilePointerEx(h.0, (at & !4095) as i64, None, FILE_BEGIN).and_then(|_| ReadFile(h.0, Some(buf.slice(n)), Some(&mut got), None)) }
+        .map_err(|e| (e.code().0 & 0xFFFF) as u32)?;
+    Ok(start.elapsed().as_secs_f64())
+}
+
+/// CRC, sektör bulunamadı, G/Ç hatası: disk yüzeyi okunamıyor. Diğerleri (ör. disk çıkarıldı) testi bitirir.
+fn surface(e: u32) -> bool {
+    matches!(e, 23 | 27 | 1117)
+}
+
 /// Önbelleği atlayıp doğrudan diskten okur: 4 bölgede sıralı, yüzeye yayılmış 400 noktada rastgele. En çok ~11 saniye.
-pub fn read_test(index: u32) -> Option<DiskTest> {
-    let h = open(&format!("\\\\.\\PhysicalDrive{index}"), READ, FILE_FLAG_NO_BUFFERING)?;
+/// `queue`: aynı anda kaç okuma isteneceği. SSD'ler hızına ancak birden çok istekle ulaşır, tek istek onları yavaş gösterir.
+pub fn read_test(index: u32, queue: usize) -> Option<DiskTest> {
+    let h = open_disk(index)?;
     let size = u64::from_le_bytes(ioctl(&h, IOCTL_DISK_GET_LENGTH_INFO, &[], 8)?.try_into().ok()?);
-    const MB: usize = 1 << 20;
     if size < (1 << 30) {
         return None;
     }
     let mut buf = Buffer::new(MB);
     let mut t = DiskTest::default();
-    let mut read = |at: u64, n: usize| -> Result<f64, u32> {
-        let start = Instant::now();
-        let mut got = 0u32;
-        unsafe { SetFilePointerEx(h.0, (at & !4095) as i64, None, FILE_BEGIN).and_then(|_| ReadFile(h.0, Some(buf.slice(n)), Some(&mut got), None)) }
-            .map_err(|e| (e.code().0 & 0xFFFF) as u32)?;
-        Ok(start.elapsed().as_secs_f64())
-    };
-    // CRC, sektör bulunamadı, G/Ç hatası: disk yüzeyi okunamıyor. Diğerleri (ör. disk çıkarıldı) testi bitirir.
-    let surface = |e: u32| matches!(e, 23 | 27 | 1117);
 
     // Bölgelerin en hızlısı alınır: diskin uyanması ya da araya giren bir program sonucu düşürmesin
-    let start = Instant::now();
-    'seq: for region in 0..4u64 {
+    for region in 0..4u64 {
         let base = size / 4 * region;
-        let (mut bytes, mut secs) = (0usize, 0.0);
-        for i in 0..96u64 {
-            if stopped() {
-                break 'seq;
+        let (next, done, errors) = (AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0));
+        let start = Instant::now();
+        std::thread::scope(|s| {
+            for _ in 0..queue {
+                s.spawn(|| {
+                    let Some(h) = open_disk(index) else { return };
+                    let mut buf = Buffer::new(MB);
+                    while !stopped() && start.elapsed() < Duration::from_millis(1200) {
+                        let i = next.fetch_add(1, Relaxed);
+                        if i >= 128 * queue as u64 {
+                            break;
+                        }
+                        match read(&h, &mut buf, base + i * MB as u64, MB) {
+                            Ok(_) => done.fetch_add(1, Relaxed),
+                            Err(e) if surface(e) => errors.fetch_add(1, Relaxed),
+                            Err(_) => break,
+                        };
+                    }
+                });
             }
-            if start.elapsed() > Duration::from_secs(5) {
-                break;
-            }
-            match read(base + i * MB as u64, MB) {
-                Ok(s) => {
-                    bytes += MB;
-                    secs += s;
-                }
-                Err(e) if surface(e) => t.read_errors += 1,
-                Err(_) => break 'seq,
-            }
-        }
-        if secs > 0.0 {
-            t.seq_mbps = t.seq_mbps.max(bytes as f64 / 1e6 / secs);
+        });
+        t.seq_mbps = t.seq_mbps.max(done.into_inner() as f64 * MB as f64 / 1e6 / start.elapsed().as_secs_f64());
+        t.read_errors += errors.into_inner() as u32;
+        if stopped() {
+            break;
         }
     }
 
@@ -245,7 +262,7 @@ pub fn read_test(index: u32) -> Option<DiskTest> {
         // 400 ile aralarında asal adım: sıra karışık, noktalar yüzeye eşit yayılmış
         let at = (size / points) * (i * 157 % points);
         t.points += 1;
-        match read(at, 4096) {
+        match read(&h, &mut buf, at, 4096) {
             Ok(s) => {
                 total += s * 1000.0;
                 t.worst_ms = t.worst_ms.max(s * 1000.0);
@@ -261,4 +278,18 @@ pub fn read_test(index: u32) -> Option<DiskTest> {
         t.random_ms = total / (t.points - t.read_errors) as f64;
     }
     (t.points > 0).then_some(t)
+}
+
+#[cfg(test)]
+mod tests {
+    /// GitHub'ın Windows makinesinde çalışır: tek ve çok istekle ölçümü karşılaştırır.
+    #[test]
+    #[ignore = "gerçek disk ve yönetici izni ister"]
+    fn hiz_karsilastirmasi() {
+        for q in [1, 8, 1, 8] {
+            let t = super::read_test(0, q).unwrap();
+            println!("disk 0, istek {q}: {:.0} MB/s, rastgele {:.2} ms", t.seq_mbps, t.random_ms);
+            assert!(t.seq_mbps > 1.0 && t.read_errors == 0);
+        }
+    }
 }

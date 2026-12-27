@@ -1,6 +1,6 @@
 //! İzleme ölçümlerinden "neden kasıyor" sorusunun cevabını çıkarır.
 use crate::{s, t};
-use super::{avg, max, num};
+use super::{avg, max, num, pct};
 use crate::model::*;
 
 pub const STALL_MS: f64 = 250.0;
@@ -182,9 +182,8 @@ pub fn check(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
     out
 }
 
-/// İşlemci sınıra dayanmasa da izleme boyunca sürekli dolu muydu, kim yüzünden?
-fn busy(w: &[&Sample]) -> Option<Finding> {
-    let mean = avg(w.iter().filter_map(|x| x.cpu)).filter(|v| *v >= 40.0)?;
+/// Programların izleme boyunca ortalama işlemci kullanımı, en çoktan aza
+fn programs<'a>(w: &[&'a Sample]) -> Vec<(&'a str, f64)> {
     let mut by: Vec<(&str, f64)> = vec![];
     for (n, v) in w.iter().flat_map(|x| &x.cpu_by) {
         match by.iter_mut().find(|b| b.0 == n) {
@@ -194,6 +193,13 @@ fn busy(w: &[&Sample]) -> Option<Finding> {
     }
     by.iter_mut().for_each(|b| b.1 /= w.len() as f64);
     by.sort_by(|a, b| b.1.total_cmp(&a.1));
+    by
+}
+
+/// İşlemci sınıra dayanmasa da izleme boyunca sürekli dolu muydu, kim yüzünden?
+fn busy(w: &[&Sample]) -> Option<Finding> {
+    let mean = avg(w.iter().filter_map(|x| x.cpu)).filter(|v| *v >= 40.0)?;
+    let by = programs(w);
     let known: f64 = by.iter().map(|b| b.1).sum();
     let title = t!("İşlemci izleme boyunca doluydu: ortalama %{}", "The CPU was busy throughout monitoring: {}% on average", num(mean, 0));
     // Yükün çoğu önde açık olan programdansa (oyun gibi) bu beklenen bir durumdur
@@ -238,6 +244,10 @@ fn averages(w: &[&Sample]) -> Vec<String> {
     add("RAM", avg(w.iter().filter_map(|x| x.ram_used_pct)), max(w.iter().filter_map(|x| x.ram_used_pct)));
     add("Disk", avg(w.iter().filter_map(disk)), max(w.iter().filter_map(disk)));
     add(s!("Ekran kartı", "Graphics card"), avg(w.iter().filter_map(gpu)), max(w.iter().filter_map(gpu)));
+    let top: Vec<String> = programs(w).iter().filter(|b| b.1 >= 1.0).take(4).map(|(n, p)| format!("{n} {}", pct(*p))).collect();
+    if !top.is_empty() {
+        v.push(t!("İşlemciyi en çok kullananlar: {}", "Using the CPU most: {}", top.join(", ")));
+    }
     v
 }
 

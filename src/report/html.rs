@@ -38,12 +38,13 @@ pub fn render(s: &Snapshot, f: &[Finding], samples: &[Sample], m: &Meta) -> Stri
         o,
         "<!doctype html><html lang={lang}><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>\
          <title>Check-up: {name}</title><style>{CSS}</style><main>\
-         <header><div><h1>{name}</h1><p>{model}</p></div><p class=when>{mode}<br>{when}<br>{min}</p></header>\
+         <header><div><h1>{name}</h1><p>{model}</p></div><p class=when>{mode}<br>{when}<br>{min}<br>PC Check-up {version}</p></header>\
          <section class=verdict><p class=big>{head}</p><h2>{vt}</h2>",
         name = esc(&c.name),
         model = esc(format!("{} {}, {}", c.maker, c.model, c.os).trim()),
         mode = m.mode,
         when = esc(&m.when),
+        version = env!("CARGO_PKG_VERSION"),
         min = t!("{} dakika", "{} min", num(m.minutes, 0)),
         lang = s!("tr", "en"),
         head = headline(f),

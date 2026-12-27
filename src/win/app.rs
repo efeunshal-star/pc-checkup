@@ -88,7 +88,7 @@ fn menu() -> Option<Mode> {
 
 /// `Some(None)`: dil değişti, menüyü yeniden göster.
 fn choose() -> Option<Option<Mode>> {
-    println!("\x1b[1mPC CHECK-UP\x1b[0m");
+    println!("\x1b[1mPC CHECK-UP {}\x1b[0m", env!("CARGO_PKG_VERSION"));
     println!("{}", t!("Hiçbir ayarı değiştirmez, internete bağlanmaz.\n", "Changes no settings and never goes online.\n"));
     println!("{}", t!("  1  Tam check-up   Tarama, 3 dakika izleme, işlemci/RAM/disk testi. Yaklaşık 6-7 dakika.", "  1  Full check-up  Scan, 3 minutes of monitoring, CPU/RAM/disk tests. About 6-7 minutes."));
     println!("{}", t!("  2  İzleme modu    Sen oynarken ya da çalışırken ölçer, kasma anını yakalar.", "  2  Monitor mode   Measures while you play or work and catches the moment it lags."));
@@ -218,7 +218,7 @@ fn measure(s: &mut Snapshot, mode: Mode, minutes: Option<f64>) -> Vec<Sample> {
                 break;
             }
             console::status(&t!("Diskler  {}  {}", "Disks    {}  {}", bar(i as f64 / n as f64), d.model));
-            d.test = disk::read_test(d.index);
+            d.test = disk::read_test(d.index, if d.kind == DiskKind::Hdd { 1 } else { 8 });
         }
         console::status(&t!("Diskler  {}", "Disks    {}", bar(1.0)));
         println!();
