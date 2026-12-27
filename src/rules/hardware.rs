@@ -95,7 +95,11 @@ pub fn ram(s: &Snapshot) -> Vec<Finding> {
         out.push(
             Finding::new(Area::Ram, Level::Warning, "Tek RAM modülü takılı")
                 .ev(format!("{} yuvadan 1'i dolu. Tek modül tek kanal çalışır; bellek hızı yarıya iner.", r.slots.unwrap_or(2)))
-                .fix("Aynısından ikinci bir modül ekle. En çok dahili ekran kartlı bilgisayarlarda ve oyunlarda fark eder.")
+                .fix(if s.gpus.iter().any(|g| !g.integrated) {
+                    "Aynısından ikinci bir modül ekle. Oyunlarda en çok işlemcinin zorlandığı sahnelerde ve ani FPS düşüşlerinde fark eder; ofis işinde pek hissedilmez."
+                } else {
+                    "Aynısından ikinci bir modül ekle. Dahili ekran kartı da bu belleği kullandığı için fark büyük olur."
+                })
                 .lag(25),
         );
     }
@@ -173,7 +177,7 @@ pub fn gpu(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
                     .lag(80),
             );
         }
-        let ev = format!("{}x{}, şu an {} Hz, desteklenen en yüksek {} Hz", d.width, d.height, d.hz, d.max_hz);
+        let ev = format!("{}{}x{}, şu an {} Hz, desteklenen en yüksek {} Hz", if d.name.is_empty() { String::new() } else { format!("{}: ", d.name) }, d.width, d.height, d.hz, d.max_hz);
         out.push(if d.max_hz >= d.hz + 15 {
             Finding::new(Area::Gpu, Level::Warning, format!("Monitör {} Hz yerine {} Hz çalışıyor", d.max_hz, d.hz))
                 .ev(ev)
@@ -182,6 +186,16 @@ pub fn gpu(s: &Snapshot, samples: &[Sample]) -> Vec<Finding> {
         } else {
             Finding::new(Area::Gpu, Level::Good, format!("Monitör en yüksek hızında: {} Hz", d.hz)).ev(ev)
         });
+    }
+    let hz = |f: fn(u32, u32) -> u32| s.displays.iter().map(|d| d.max_hz).reduce(f).unwrap_or(0);
+    let (low, high) = (hz(u32::min), hz(u32::max));
+    if high >= low + 30 {
+        out.push(
+            Finding::new(Area::Gpu, Level::Info, format!("Monitörlerden biri {high} Hz, diğeri {low} Hz"))
+                .ev(format!("Oyun {low} Hz monitörde açılırsa ekran saniyede en çok {low} kare gösterir, FPS sayacı ne derse desin."))
+                .fix(format!("Oyunu {high} Hz olan monitörde aç."))
+                .lag(15),
+        );
     }
     out
 }
@@ -240,6 +254,9 @@ mod tests {
         };
         let has = |s: &Snapshot, t: &str| gpu(s, &[]).iter().any(|f| f.title.contains(t));
         assert!(has(&s, "yanlış yere") && has(&s, "144 Hz yerine 60"));
+        assert!(!has(&s, "Monitörlerden biri"));
+        s.displays.push(Display { hz: 60, max_hz: 60, ..Default::default() });
+        assert!(has(&s, "Monitörlerden biri 144 Hz, diğeri 60 Hz"));
         s.computer.laptop = true; // Laptoplarda ekran dahili karta bağlıdır, normaldir
         assert!(!has(&s, "yanlış yere"));
     }

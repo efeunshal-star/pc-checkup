@@ -236,7 +236,8 @@ pub fn check(s: &Snapshot) -> Vec<Finding> {
         }
         match kind {
             Kind::Display => out.push(display_driver(d, drv, s.today)),
-            Kind::Audio | Kind::Network => out.push(
+            // Ses denetleyicisi (sınıfı System) ses kartının kendisi değildir, iki kez sayılmasın
+            Kind::Audio | Kind::Network if !d.class.eq_ignore_ascii_case("system") => out.push(
                 Finding::new(Area::Drivers, Level::Good, format!("{} driver'ı kurulu: {}", kind.label(), d.name))
                     .ev(driver_line(drv)),
             ),
@@ -343,6 +344,16 @@ mod tests {
         let s = snap(vec![basic, dev("WAN Miniport (IP)", "Net", "SWD\\MSRRAS\\MS_NDISWANIP", 0)]);
         assert!(titles(&s, Level::Problem).is_empty());
         assert!(titles(&s, Level::Warning).iter().any(|t| t == "Ağ kartı hiç görünmüyor"));
+    }
+
+    #[test]
+    fn ses_denetleyicisi_ses_karti_sayilmaz() {
+        let drv = Some(Driver::default());
+        let mut a = dev("High Definition Audio Denetleyicisi", "System", "PCI\\VEN_1022&CC_0403", 0);
+        let mut b = dev("Realtek(R) Audio", "MEDIA", "HDAUDIO\\FUNC_01", 0);
+        (a.driver, b.driver) = (drv.clone(), drv);
+        let t = titles(&snap(vec![a, b]), Level::Good);
+        assert_eq!(t.iter().filter(|t| t.starts_with("Ses kartı")).count(), 1, "{t:?}");
     }
 
     #[test]

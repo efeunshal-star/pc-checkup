@@ -86,7 +86,7 @@ fn one(index: u32, sys: Option<u32>) -> Option<Disk> {
         index,
         model: if model.is_empty() { format!("Disk {index}") } else { model },
         firmware: text(20),
-        serial: text(24),
+        serial: text(24).trim_end_matches('.').to_string(),
         kind,
         bus: match bus {
             1 => "SCSI", 3 => "ATA", 7 => "USB", 8 => "RAID", 10 => "SAS", 11 => "SATA", 12 => "SD", 13 => "eMMC", 14 | 15 => "Sanal", 17 => "NVMe", _ => "Bilinmiyor",

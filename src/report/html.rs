@@ -165,7 +165,7 @@ fn tables(o: &mut String, s: &Snapshot) {
         for d in v {
             let x = d.driver.clone().unwrap_or_default();
             let name = if d.name.is_empty() { d.id.clone() } else { d.name.clone() };
-            let kind = if d.class.is_empty() { devices::classify(d).label().to_string() } else { d.class.clone() };
+            let kind = if d.class.is_empty() && d.error_code == 0 { String::new() } else if d.class.is_empty() { devices::classify(d).label().to_string() } else { d.class.clone() };
             row(o, &[name, kind, x.version, x.date.map(date).unwrap_or_default(), x.provider, if d.error_code == 0 { String::new() } else { d.error_code.to_string() }]);
         }
         o.push_str("</table></div></details>");

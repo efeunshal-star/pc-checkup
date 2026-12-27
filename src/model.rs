@@ -103,6 +103,7 @@ pub struct Pcie {
 
 #[derive(Debug, Clone, Default)]
 pub struct Display {
+    pub name: String,
     pub gpu: String,
     pub width: u32,
     pub height: u32,

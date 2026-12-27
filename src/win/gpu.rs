@@ -65,7 +65,9 @@ pub fn displays() -> Vec<Display> {
                 continue;
             }
             let best = (0..).map_while(mode).filter(|m| m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight).map(|m| m.dmDisplayFrequency).max();
-            out.push(Display { gpu, width: cur.dmPelsWidth, height: cur.dmPelsHeight, hz: cur.dmDisplayFrequency, max_hz: best.unwrap_or(0).max(cur.dmDisplayFrequency) });
+            let mut m = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+            let name = if EnumDisplayDevicesW(PCWSTR(d.DeviceName.as_ptr()), 0, &mut m, 0).as_bool() { from_wide(&m.DeviceString) } else { String::new() };
+            out.push(Display { name, gpu, width: cur.dmPelsWidth, height: cur.dmPelsHeight, hz: cur.dmDisplayFrequency, max_hz: best.unwrap_or(0).max(cur.dmDisplayFrequency) });
         }
     }
     out

@@ -18,7 +18,7 @@ fn main() {
         cpu: Cpu { name: "AMD Ryzen 5 5600X".into(), cores: 6, threads: 12, base_mhz: 3700 },
         ram: Ram { total_mb: 8100, slots: Some(4), modules: vec![RamModule { size_mb: 8192, rated_mhz: 3200, running_mhz: 2400, ddr: Some(4), maker: "Kingston".into(), part: "KF3200".into(), slot: "DIMM_A2".into() }] },
         gpus: vec![Gpu { name: "NVIDIA GeForce RTX 3060".into(), luid: 1, vram_mb: 12288, ..Default::default() }],
-        displays: vec![Display { gpu: "NVIDIA GeForce RTX 3060".into(), width: 1920, height: 1080, hz: 60, max_hz: 144 }],
+        displays: vec![Display { name: String::new(), gpu: "NVIDIA GeForce RTX 3060".into(), width: 1920, height: 1080, hz: 60, max_hz: 144 }],
         disks: vec![
             Disk { model: "Örnek HDD 1TB".into(), kind: DiskKind::Hdd, size_gb: 1000, system: true, bus: "SATA".into(), health: Some(Health { temp_c: Some(38), hours: Some(31200), pending: Some(8), reallocated: Some(24), ..Default::default() }), ..Default::default() },
             Disk { index: 1, model: "Örnek NVMe".into(), kind: DiskKind::Nvme, size_gb: 500, bus: "NVMe".into(), health: Some(Health { life_left_pct: Some(94), temp_c: Some(41), hours: Some(4100), written_tb: Some(18.2), ..Default::default() }), test: Some(DiskTest { seq_mbps: 2900.0, random_ms: 0.08, worst_ms: 2.0, points: 400, read_errors: 0 }), ..Default::default() },
