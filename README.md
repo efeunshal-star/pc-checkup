@@ -1,12 +1,18 @@
 # PC Check-up
 
+### Find out why your PC lags. With proof.
+
 [Türkçe](README.tr.md)
 
-A check-up for your Windows PC. One small program that looks at every device and driver, tests the hardware, watches the computer while you use it, and tells you **why it lags, or why it doesn't**, with evidence for every finding.
+Stutters in games? Slow for no clear reason? PC Check-up examines your drivers, tests your hardware and catches the moment your PC lags. Then it gives you one plain report: **what is wrong, and the measurement behind it.**
 
-**[Download the latest version](https://github.com/efeunshal-star/pc-checkup/releases/latest/download/pc-checkup.zip)** (Windows 10/11, 64-bit, no installation)
+### [⬇ Download for Windows](https://github.com/efeunshal-star/pc-checkup/releases/latest/download/pc-checkup.zip)
 
-It changes no settings, installs no drivers and never goes online. The only thing it writes is its report.
+Free. Windows 10/11, 64-bit. No installation.
+
+- **Answers, not just numbers.** "Windows is installed on a slow HDD" instead of a wall of graphs.
+- **Catches lag as it happens.** Play or work as usual and press **Ctrl+F8** when it stutters.
+- **Leaves your PC alone.** It changes no settings, installs no drivers and never goes online. The only thing it writes is its report.
 
 ![Sample report](docs/images/report.png)
 

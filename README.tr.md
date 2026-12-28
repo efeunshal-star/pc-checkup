@@ -1,12 +1,16 @@
 # PC Check-up
 
+### Bilgisayarın neden kasıyor? Kanıtıyla öğren.
+
 [English](README.md)
 
-**[Son sürümü indir](https://github.com/efeunshal-star/pc-checkup/releases/latest/download/pc-checkup.zip)**
+Oyunda takılıyor mu? Sebepsiz yere yavaş mı? PC Check-up sürücüleri inceler, donanımı test eder ve kasma anını yakalar. Sonunda sade bir rapor verir: **sorun ne ve hangi ölçüm bunu gösteriyor.**
 
-Bilgisayarı baştan sona inceleyip "neden kasıyor / neden kasmıyor" sorusuna kanıtlı cevap veren tek dosyalık Windows programı (Windows 10/11, 64 bit).
+### [⬇ Windows için indir](https://github.com/efeunshal-star/pc-checkup/releases/latest/download/pc-checkup.zip)
 
-Hiçbir ayarı değiştirmez, driver kurmaz, internete bağlanmaz. Yalnızca raporu yazar. Yerel ağı ölçmek için sadece modeme ping atar.
+Ücretsiz. Windows 10/11, 64 bit. Kurulum yok.
+
+Hiçbir ayarı değiştirmez, sürücü kurmaz, internete bağlanmaz. Yalnızca raporu yazar. Yerel ağı ölçmek için sadece modeme ping atar.
 
 ## Kullanım
 
