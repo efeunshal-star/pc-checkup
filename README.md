@@ -2,7 +2,11 @@
 
 ### Find out why your PC lags. With proof.
 
-[Türkçe](README.tr.md)
+[![Latest release](https://img.shields.io/github/v/release/efeunshal-star/pc-checkup)](https://github.com/efeunshal-star/pc-checkup/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/efeunshal-star/pc-checkup/build.yml?branch=main)](https://github.com/efeunshal-star/pc-checkup/actions)
+[![Written in Rust](https://img.shields.io/badge/written_in-Rust-b7410e?logo=rust)](https://www.rust-lang.org)
+
+A free Windows PC diagnostic tool, written in Rust. [Türkçe](README.tr.md)
 
 Stutters in games? Slow for no clear reason? PC Check-up examines your drivers, tests your hardware and catches the moment your PC lags. Then it gives you one plain report: **what is wrong, and the measurement behind it.**
 
@@ -67,7 +71,11 @@ If you run it with a different administrator account, as is common on company co
 
 The report contains disk serial numbers, program names and your computer's name. Look it over before sharing it.
 
-## Building
+## Built with Rust
+
+PC Check-up is a single `.exe` of about 2 MB that needs no runtime. It reads Windows directly through the official `windows` crate, WMI and NVIDIA's NVML.
+
+### Building
 
     cargo build --release
     cargo test
@@ -78,3 +86,9 @@ On Linux, install `gcc-mingw-w64-x86-64` and build with `--target x86_64-pc-wind
 The diagnosis rules are in `src/rules/` and run on any system. The code that reads from Windows is in `src/win/`. Every message is written in both languages side by side. Code comments are in Turkish.
 
 Every push is built, tested and run on a real Windows machine by GitHub Actions. Changing `version` in `Cargo.toml` publishes a new release.
+
+---
+
+If it found your problem, a ⭐ helps other people find it. If it got something wrong, [open an issue](https://github.com/efeunshal-star/pc-checkup/issues).
+
+See also: [Easy Video Shrinker](https://github.com/efeunshal-star/easy-video-shrinker), a free video compressor for Windows, also written in Rust.
